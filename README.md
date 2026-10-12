@@ -31,28 +31,32 @@ one is the way it is before "simplifying" something that looks odd in isolation.
    ```
    python migrate_v1_to_v2.py
    ```
-   This creates `backend/questionpaper.db`, seeds it with the Johnson Kids School config
-   and icon library, and prints a **join code** for that school. The placeholder
-   `owner@local` user it creates has no password and can't log in — sign up for a real
-   account instead (see below) and join with that code.
+   This creates `backend/questionpaper.db` and seeds it with the Johnson Kids School
+   config and icon library. The placeholder `owner@local` user it creates has no
+   password and can't log in — sign up for a real account instead (see below) and pick
+   Johnson Kids School from the dropdown.
 
 5. Start the server:
    ```
-   uvicorn app:app --reload
+   python -m uvicorn app:app --reload
    ```
+   (Plain `uvicorn app:app --reload` only works if uvicorn's own console script is on
+   your PATH — `python -m uvicorn` always works since it just needs `python`.)
 
 6. Open <http://127.0.0.1:8000> in a browser.
 
-## Auth (Phase 1b)
+## Auth
 
 A visitor can upload photos and review the extracted paper entirely as a **guest** — no
 account needed for that part. Only generating/downloading the final `.docx` requires
 signing in, at which point the paper becomes owned by whoever generated it (nobody else
-can download it). There's no login page yet (that's next, Phase 2a) — for now, use the
-JSON API directly:
+can download it). Real `login.html`/`signup.html` pages exist (Phase 2a) — signup picks
+a school from a dropdown (`GET /api/schools`, public, no join code) or creates a new one
+via "Other — not listed". The raw API, if you need it directly:
 
 ```
-POST /api/auth/signup   {"mode": "join", "join_code": "...", "email": "...", "password": "..."}
+GET  /api/schools       -> [{"id": 1, "school_name": "JOHNSON KIDS SCHOOL"}, ...]
+POST /api/auth/signup   {"mode": "join", "school_id": 1, "email": "...", "password": "..."}
                      or  {"mode": "create", "school_name": "...", "email": "...", "password": "..."}
 POST /api/auth/login    {"email": "...", "password": "..."}
 POST /api/auth/logout

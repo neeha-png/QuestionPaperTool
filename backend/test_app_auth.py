@@ -44,8 +44,8 @@ def _seed_school():
     db.init_db()
     conn = db.get_db()
     cur = conn.execute(
-        "INSERT INTO schools (slug, school_name, logo_path, join_code) VALUES (?,?,?,?)",
-        ("test-school", "Test School", REAL_LOGO, "TESTCODE"),
+        "INSERT INTO schools (slug, school_name, logo_path) VALUES (?,?,?)",
+        ("test-school", "Test School", REAL_LOGO),
     )
     school_id = cur.lastrowid
     cur = conn.execute(
@@ -98,9 +98,9 @@ def main():
     client2 = TestClient(app)
     guest = TestClient(app)
 
-    # signup via join-code
+    # signup by picking the school from the dropdown (no join code)
     r = client1.post("/api/auth/signup", json={
-        "mode": "join", "join_code": "TESTCODE",
+        "mode": "join", "school_id": school_id,
         "email": "teacher1@example.com", "password": "correct horse 1",
         "display_name": "Teacher One",
     })
@@ -109,17 +109,22 @@ def main():
     assert "session" in r.cookies
 
     r = client2.post("/api/auth/signup", json={
-        "mode": "join", "join_code": "TESTCODE",
+        "mode": "join", "school_id": school_id,
         "email": "teacher2@example.com", "password": "correct horse 2",
     })
     assert r.status_code == 200, r.text
 
     # duplicate email is rejected
     r = client1.post("/api/auth/signup", json={
-        "mode": "join", "join_code": "TESTCODE",
+        "mode": "join", "school_id": school_id,
         "email": "teacher1@example.com", "password": "whatever123",
     })
     assert r.status_code == 409
+
+    # the school dropdown itself is public, no login needed
+    r = guest.get("/api/schools")
+    assert r.status_code == 200
+    assert any(s["id"] == school_id for s in r.json())
 
     # /api/auth/me reflects the logged-in user, 401 for a guest
     assert client1.get("/api/auth/me").status_code == 200

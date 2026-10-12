@@ -3,10 +3,9 @@ One-time migration: moves templates/johnson_kids_school.json (the only school co
 that existed in v1) and backend/icons/manifest.json into the new SQLite schema, as a
 school + its default "Summative Assessment – 1" model paper, plus a placeholder
 "owner@local" user (no password — it predates real auth and can't log in; sign up for
-a real account and join this school with its join_code instead, printed below).
+a real account instead and pick this school from the signup dropdown).
 
-Safe to re-run: backfills a join_code if the school is already migrated but missing one,
-otherwise does nothing.
+Safe to re-run: does nothing if that school is already migrated.
 
 Run once, from backend/:
     python migrate_v1_to_v2.py
@@ -15,7 +14,6 @@ Run once, from backend/:
 import json
 import os
 
-import auth
 import db
 
 HERE = os.path.dirname(__file__)
@@ -31,19 +29,10 @@ def migrate():
     conn = db.get_db()
     try:
         existing = conn.execute(
-            "SELECT id, join_code FROM schools WHERE slug = ?", ("johnson_kids_school",)
+            "SELECT id FROM schools WHERE slug = ?", ("johnson_kids_school",)
         ).fetchone()
         if existing:
-            # Phase 1a's migration predates real auth (Phase 1b) — backfill a join_code
-            # so a real account can join this already-migrated school, if it doesn't
-            # have one yet. Safe to re-run: does nothing once set.
-            if not existing["join_code"]:
-                code = auth.new_join_code()
-                conn.execute("UPDATE schools SET join_code = ? WHERE id = ?", (code, existing["id"]))
-                conn.commit()
-                print(f"Backfilled join_code={code} for school id={existing['id']}.")
-            else:
-                print(f"Already migrated — school id={existing['id']}, join_code={existing['join_code']}.")
+            print(f"Already migrated — school id={existing['id']}. Nothing to do.")
             return
 
         with open(os.path.join(TEMPLATES_DIR, "johnson_kids_school.json"), encoding="utf-8") as f:
@@ -51,11 +40,9 @@ def migrate():
 
         cur = conn.execute(
             "INSERT INTO schools (slug, school_name, logo_path, default_assessment_title, "
-            "default_marks_total, default_numbering_style, join_code, created_by) "
-            "VALUES (?,?,?,?,?,?,?,NULL)",
+            "default_marks_total, default_numbering_style, created_by) VALUES (?,?,?,?,?,?,NULL)",
             (cfg["name"], cfg["school_name"], cfg["logo_path"],
-             cfg.get("default_assessment_title", ""), cfg.get("default_marks_total", 50), "roman",
-             auth.new_join_code()),
+             cfg.get("default_assessment_title", ""), cfg.get("default_marks_total", 50), "roman"),
         )
         school_id = cur.lastrowid
 

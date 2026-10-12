@@ -102,12 +102,24 @@ class SignupRequest(BaseModel):
     password: str
     display_name: str = ""
     school_name: str | None = None   # required for mode="create"
-    join_code: str | None = None     # required for mode="join"
+    school_id: int | None = None     # required for mode="join"
 
 
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+@app.get("/api/schools")
+def list_schools():
+    """Powers the signup page's school dropdown — no join code needed, the teacher just
+    picks their school by name (or "Other" to create a new one)."""
+    conn = db.get_db()
+    try:
+        rows = conn.execute("SELECT id, school_name FROM schools ORDER BY school_name").fetchall()
+    finally:
+        conn.close()
+    return [{"id": r["id"], "school_name": r["school_name"]} for r in rows]
 
 
 @app.post("/api/auth/signup")
@@ -130,20 +142,17 @@ def signup(body: SignupRequest, response: Response):
                 raise HTTPException(status_code=400, detail="school_name is required to create a school.")
             slug = body.school_name.strip().lower().replace(" ", "-")
             cur = conn.execute(
-                "INSERT INTO schools (slug, school_name, logo_path, join_code, created_by) "
-                "VALUES (?,?,?,?,NULL)",
-                (f"{slug}-{uuid.uuid4().hex[:6]}", body.school_name, "", auth.new_join_code()),
+                "INSERT INTO schools (slug, school_name, logo_path, created_by) VALUES (?,?,?,NULL)",
+                (f"{slug}-{uuid.uuid4().hex[:6]}", body.school_name, ""),
             )
             school_id = cur.lastrowid
             role = "admin"
         elif body.mode == "join":
-            if not body.join_code:
-                raise HTTPException(status_code=400, detail="join_code is required to join a school.")
-            school = conn.execute(
-                "SELECT id FROM schools WHERE join_code = ?", (body.join_code.strip().upper(),)
-            ).fetchone()
+            if not body.school_id:
+                raise HTTPException(status_code=400, detail="school_id is required to join a school.")
+            school = conn.execute("SELECT id FROM schools WHERE id = ?", (body.school_id,)).fetchone()
             if school is None:
-                raise HTTPException(status_code=404, detail="No school found for that join code.")
+                raise HTTPException(status_code=404, detail="No school found with that id.")
             school_id = school["id"]
             role = "teacher"
         else:

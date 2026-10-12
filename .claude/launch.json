@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "question-paper-tool",
-      "runtimeExecutable": "uvicorn",
-      "runtimeArgs": ["app:app", "--reload", "--app-dir", "backend"],
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "uvicorn", "app:app", "--reload", "--app-dir", "backend"],
       "port": 8000
     }
   ]

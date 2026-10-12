@@ -48,9 +48,11 @@ function renderNavUser(user, { onLoginPage } = {}) {
   const el = document.getElementById("nav-user");
   if (!el) return;
   if (user) {
+    // No "My Papers" link here — every page that reaches this already has one in its
+    // own static topnav-links (index.html, papers.html); login/signup redirect away
+    // before a logged-in user would even see this area.
     const initials = (user.display_name || user.email || "?").trim().slice(0, 2).toUpperCase();
     el.innerHTML = `
-      <a href="/app/papers.html" style="font-weight:600; color:var(--text-muted);">My Papers</a>
       <div class="avatar">${initials}</div>
       <a href="#" id="nav-logout" style="font-weight:600;">Sign out</a>
     `;

@@ -48,10 +48,6 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def new_join_code() -> str:
-    return secrets.token_hex(4).upper()
-
-
 def get_current_user(conn, request):
     """Looks up the user for this request's session cookie, if any. Returns the
     sqlite3.Row for `users`, or None -- never raises, since some routes (upload) allow
