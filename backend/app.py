@@ -223,6 +223,37 @@ def me(request: Request):
 # Papers
 # ---------------------------------------------------------------------------
 
+@app.get("/api/papers")
+def list_papers(request: Request):
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to see your papers.")
+        rows = conn.execute(
+            "SELECT id, status, class_name, subject, assessment_title, marks_total, "
+            "generated_docx_path, created_at, updated_at FROM papers "
+            "WHERE created_by_user_id = ? ORDER BY updated_at DESC",
+            (current_user["id"],),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [
+        {
+            "id": r["id"],
+            "status": r["status"],
+            "class_name": r["class_name"],
+            "subject": r["subject"],
+            "assessment_title": r["assessment_title"],
+            "marks_total": r["marks_total"],
+            "download_url": f"/api/download/{r['id']}.docx" if r["generated_docx_path"] else None,
+            "created_at": r["created_at"],
+            "updated_at": r["updated_at"],
+        }
+        for r in rows
+    ]
+
+
 @app.get("/api/templates")
 def list_templates():
     conn = db.get_db()

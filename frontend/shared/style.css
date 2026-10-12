@@ -1,0 +1,120 @@
+/* Shared design system — warm/friendly theme confirmed in the UI mockup.
+   Coral/pink accent + sage-green secondary + soft pink background. */
+
+:root {
+  --bg: #FDF1F3;
+  --surface: #FFFFFF;
+  --text: #2E2A25;
+  --text-muted: #8A7F72;
+  --accent: #E8637A;
+  --accent-hover: #D14C63;
+  --accent-soft: #FBE1E6;
+  --secondary: #7FA87C;
+  --secondary-soft: #E7F0E6;
+  --border: #F3D9DF;
+  --warning: #C98A1F;
+  --warning-soft: #FBF0D9;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Karla', sans-serif;
+}
+
+h1, h2, h3 { font-family: 'Baloo 2', sans-serif; margin: 0; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+input[type=text], input[type=email], input[type=password], input[type=number],
+select, textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: 'Karla', sans-serif;
+  font-size: 14px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  color: var(--text);
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+textarea { font-family: ui-monospace, monospace; font-size: 13px; min-height: 90px; }
+label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
+
+.btn-primary {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--accent); color: #fff; border: none; border-radius: 999px;
+  padding: 13px 28px; font-weight: 700; font-size: 15px; font-family: 'Karla', sans-serif;
+  cursor: pointer;
+}
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled { background: #D9C9CD; cursor: not-allowed; }
+
+.btn-ghost {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: transparent; color: var(--text); border: 2px solid var(--border);
+  border-radius: 999px; padding: 11px 24px; font-weight: 700; font-size: 14px;
+  cursor: pointer; font-family: 'Karla', sans-serif;
+}
+.btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 24px; display: flex; flex-direction: column; gap: 16px;
+}
+
+.topnav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 48px; border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.topnav-left { display: flex; align-items: center; gap: 36px; }
+.topnav-brand { display: flex; align-items: center; gap: 10px; }
+.topnav-logo {
+  width: 34px; height: 34px; border-radius: 10px; background: var(--accent);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.topnav-name { font-family: 'Baloo 2', sans-serif; font-size: 19px; font-weight: 700; color: var(--text); }
+.topnav-links { display: flex; gap: 24px; }
+.topnav-links a { font-weight: 600; color: var(--text-muted); }
+.topnav-links a.active { font-weight: 700; color: var(--accent); }
+.topnav-user { display: flex; align-items: center; gap: 12px; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 999px; background: var(--accent-soft);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; color: var(--accent-hover); font-size: 13px;
+}
+
+.page {
+  max-width: 820px; width: 100%; margin: 0 auto; padding: 40px 24px 80px;
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 26px;
+}
+.page-narrow { max-width: 420px; }
+
+.steps { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
+.steps .step-done { color: var(--secondary); }
+.steps .step-current { color: var(--accent); }
+.steps .step-todo { color: var(--text-muted); }
+.steps .step-bar { flex: 1; height: 2px; background: var(--border); }
+.steps .step-bar.done { background: var(--secondary); }
+
+.note {
+  display: flex; gap: 10px; align-items: flex-start; background: var(--warning-soft);
+  border-radius: var(--radius-sm); padding: 12px 16px; font-size: 13px; color: #7A5A12; line-height: 1.5;
+}
+.error-note {
+  background: #FBE1E6; color: #A23B50; border-radius: var(--radius-sm);
+  padding: 12px 16px; font-size: 13px;
+}
+
+.status-badge {
+  display: inline-flex; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+}
+.status-badge.generated { background: var(--secondary-soft); color: var(--secondary); }
+.status-badge.uploaded, .status-badge.reviewed { background: var(--warning-soft); color: var(--warning); }

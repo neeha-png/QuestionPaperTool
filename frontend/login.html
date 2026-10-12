@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — PaperCraft</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Karla:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+
+<div class="topnav">
+  <div class="topnav-left">
+    <a href="/" class="topnav-brand">
+      <div class="topnav-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 3h12l4 4v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </div>
+      <span class="topnav-name">PaperCraft</span>
+    </a>
+  </div>
+  <div class="topnav-user" id="nav-user"></div>
+</div>
+
+<div class="page page-narrow" style="padding-top:64px;">
+  <div>
+    <h1 style="font-size:26px;">Welcome back</h1>
+    <p style="margin:6px 0 0; color:var(--text-muted); font-size:14px;">Sign in to generate and download your papers.</p>
+  </div>
+
+  <form id="login-form" class="card">
+    <div>
+      <label>Email</label>
+      <input type="email" id="email" required autocomplete="email">
+    </div>
+    <div>
+      <label>Password</label>
+      <input type="password" id="password" required autocomplete="current-password">
+    </div>
+    <div id="error" style="display:none;" class="error-note"></div>
+    <button type="submit" class="btn-primary" id="submit-btn" style="width:100%; justify-content:center;">Sign in</button>
+  </form>
+
+  <p style="text-align:center; font-size:14px; color:var(--text-muted);">
+    New here? <a href="/signup.html" style="font-weight:700;">Create an account</a>
+  </p>
+</div>
+
+<script src="/shared/api.js"></script>
+<script>
+(async () => {
+  const user = await currentUser();
+  renderNavUser(user, { onLoginPage: true });
+  if (user) window.location.href = "/app/papers.html";
+})();
+
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("submit-btn");
+  const errorEl = document.getElementById("error");
+  errorEl.style.display = "none";
+  btn.disabled = true;
+  btn.textContent = "Signing in…";
+
+  const { ok, data } = await apiSend("POST", "/api/auth/login", {
+    email: document.getElementById("email").value.trim(),
+    password: document.getElementById("password").value,
+  });
+
+  if (!ok) {
+    errorEl.textContent = apiErrorMessage(data);
+    errorEl.style.display = "block";
+    btn.disabled = false;
+    btn.textContent = "Sign in";
+    return;
+  }
+  window.location.href = "/app/papers.html";
+});
+</script>
+
+</body>
+</html>
