@@ -5,6 +5,12 @@ Run with:  uvicorn app:app --reload
 Then open http://127.0.0.1:8000
 
 First time only: run `python migrate_v1_to_v2.py` once to set up the database.
+
+Auth model (Phase 1b): a visitor can upload and review a paper as a guest, with no
+account -- extraction and review work without logging in. Only generating/downloading
+the final document requires signing in, at which point the paper becomes owned by
+whoever generated it. See the plan's "UI mockup — confirmed direction" for why (the
+public "try before you commit" funnel).
 """
 
 import json
@@ -14,10 +20,12 @@ import uuid
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, Request, Response, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
+import auth
 import db
 from extraction import extract_paper
 from assemble import assemble_paper
@@ -66,17 +74,154 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Question Paper Tool", lifespan=lifespan)
 
 
-def _implicit_identity(conn) -> tuple[int, int]:
-    """Stand-in for real auth (Phase 1b): treat the first user row as "the" user.
-    Raises clearly if migrate_v1_to_v2.py hasn't been run yet, rather than guessing."""
-    row = conn.execute("SELECT id, school_id FROM users ORDER BY id LIMIT 1").fetchone()
-    if row is None:
-        raise HTTPException(
-            status_code=500,
-            detail="No user set up yet — run `python migrate_v1_to_v2.py` once from backend/.",
-        )
-    return row["school_id"], row["id"]
+def _set_session_cookie(response: Response, token: str):
+    # NOTE: no `secure=True` yet — this serves over plain http://localhost. Flip it on
+    # (secure=True) the moment this is ever hosted over HTTPS; shipping a login cookie
+    # over plain HTTP to the public internet is a real credential-theft risk.
+    response.set_cookie(
+        auth.SESSION_COOKIE, token, httponly=True, samesite="lax",
+        max_age=auth.SESSION_DAYS * 24 * 3600,
+    )
 
+
+def _user_public(row) -> dict:
+    return {
+        "id": row["id"], "email": row["email"], "display_name": row["display_name"],
+        "school_id": row["school_id"], "role": row["role"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+
+class SignupRequest(BaseModel):
+    mode: str  # "create" | "join"
+    email: str
+    password: str
+    display_name: str = ""
+    school_name: str | None = None   # required for mode="create"
+    join_code: str | None = None     # required for mode="join"
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/auth/signup")
+def signup(body: SignupRequest, response: Response):
+    if not body.email or "@" not in body.email:
+        raise HTTPException(status_code=400, detail="A valid email is required.")
+    if len(body.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
+
+    conn = db.get_db()
+    try:
+        existing = conn.execute(
+            "SELECT id FROM users WHERE email = ?", (body.email,)
+        ).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="An account with that email already exists.")
+
+        if body.mode == "create":
+            if not body.school_name:
+                raise HTTPException(status_code=400, detail="school_name is required to create a school.")
+            slug = body.school_name.strip().lower().replace(" ", "-")
+            cur = conn.execute(
+                "INSERT INTO schools (slug, school_name, logo_path, join_code, created_by) "
+                "VALUES (?,?,?,?,NULL)",
+                (f"{slug}-{uuid.uuid4().hex[:6]}", body.school_name, "", auth.new_join_code()),
+            )
+            school_id = cur.lastrowid
+            role = "admin"
+        elif body.mode == "join":
+            if not body.join_code:
+                raise HTTPException(status_code=400, detail="join_code is required to join a school.")
+            school = conn.execute(
+                "SELECT id FROM schools WHERE join_code = ?", (body.join_code.strip().upper(),)
+            ).fetchone()
+            if school is None:
+                raise HTTPException(status_code=404, detail="No school found for that join code.")
+            school_id = school["id"]
+            role = "teacher"
+        else:
+            raise HTTPException(status_code=400, detail="mode must be 'create' or 'join'.")
+
+        cur = conn.execute(
+            "INSERT INTO users (email, password_hash, display_name, school_id, role) VALUES (?,?,?,?,?)",
+            (body.email, auth.hash_password(body.password), body.display_name or body.email, school_id, role),
+        )
+        user_id = cur.lastrowid
+        if body.mode == "create":
+            conn.execute("UPDATE schools SET created_by = ? WHERE id = ?", (user_id, school_id))
+
+        token = auth.new_session_token()
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)",
+            (token, user_id, auth.session_expiry_iso()),
+        )
+        conn.commit()
+        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    finally:
+        conn.close()
+
+    _set_session_cookie(response, token)
+    return _user_public(user_row)
+
+
+@app.post("/api/auth/login")
+def login(body: LoginRequest, response: Response):
+    conn = db.get_db()
+    try:
+        user_row = conn.execute("SELECT * FROM users WHERE email = ?", (body.email,)).fetchone()
+        if user_row is None or not user_row["password_hash"] or not auth.verify_password(
+            body.password, user_row["password_hash"]
+        ):
+            raise HTTPException(status_code=401, detail="Incorrect email or password.")
+
+        token = auth.new_session_token()
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)",
+            (token, user_row["id"], auth.session_expiry_iso()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    _set_session_cookie(response, token)
+    return _user_public(user_row)
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response):
+    token = request.cookies.get(auth.SESSION_COOKIE)
+    if token:
+        conn = db.get_db()
+        try:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+        finally:
+            conn.close()
+    response.delete_cookie(auth.SESSION_COOKIE)
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(request: Request):
+    conn = db.get_db()
+    try:
+        user_row = auth.get_current_user(conn, request)
+    finally:
+        conn.close()
+    if user_row is None:
+        raise HTTPException(status_code=401, detail="Not signed in.")
+    return _user_public(user_row)
+
+
+# ---------------------------------------------------------------------------
+# Papers
+# ---------------------------------------------------------------------------
 
 @app.get("/api/templates")
 def list_templates():
@@ -101,33 +246,45 @@ def list_templates():
 
 
 @app.post("/api/upload")
-async def upload(files: list[UploadFile] = File(...)):
+async def upload(request: Request, template_name: str = Form(...), files: list[UploadFile] = File(...)):
     if not os.environ.get("GEMINI_API_KEY"):
         raise HTTPException(
             status_code=400,
             detail="GEMINI_API_KEY is not set. See README.md for how to get one.",
         )
-
-    paper_id = uuid.uuid4().hex
-    session_dir = os.path.join(UPLOADS_DIR, paper_id)
-    os.makedirs(session_dir, exist_ok=True)
-
-    image_paths = []
-    for f in files:
-        dest = os.path.join(session_dir, f.filename)
-        with open(dest, "wb") as out:
-            shutil.copyfileobj(f.file, out)
-        image_paths.append(dest)
-
-    result = extract_paper(image_paths)
+    try:
+        model_paper_id = int(template_name)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Unknown template: {template_name}")
 
     conn = db.get_db()
     try:
-        school_id, user_id = _implicit_identity(conn)
+        model_paper = conn.execute(
+            "SELECT id, school_id FROM model_papers WHERE id = ?", (model_paper_id,)
+        ).fetchone()
+        if model_paper is None:
+            raise HTTPException(status_code=400, detail=f"Unknown template: {template_name}")
+        current_user = auth.get_current_user(conn, request)  # optional — guests may upload
+
+        paper_id = uuid.uuid4().hex
+        session_dir = os.path.join(UPLOADS_DIR, paper_id)
+        os.makedirs(session_dir, exist_ok=True)
+
+        image_paths = []
+        for f in files:
+            dest = os.path.join(session_dir, f.filename)
+            with open(dest, "wb") as out:
+                shutil.copyfileobj(f.file, out)
+            image_paths.append(dest)
+
+        result = extract_paper(image_paths)
+
         conn.execute(
-            "INSERT INTO papers (id, school_id, created_by_user_id, status, extraction_json, upload_dir) "
-            "VALUES (?,?,?,'uploaded',?,?)",
-            (paper_id, school_id, user_id, json.dumps(result.raw_json), session_dir),
+            "INSERT INTO papers (id, school_id, model_paper_id, created_by_user_id, status, "
+            "extraction_json, upload_dir) VALUES (?,?,?,?,'uploaded',?,?)",
+            (paper_id, model_paper["school_id"], model_paper["id"],
+             current_user["id"] if current_user else None,
+             json.dumps(result.raw_json), session_dir),
         )
         conn.commit()
     finally:
@@ -142,6 +299,7 @@ async def upload(files: list[UploadFile] = File(...)):
 
 @app.post("/api/generate")
 async def generate(
+    request: Request,
     session_id: str = Form(...),
     template_name: str = Form(...),
     class_name: str = Form(""),
@@ -157,8 +315,16 @@ async def generate(
 
     conn = db.get_db()
     try:
-        paper_row = conn.execute("SELECT id FROM papers WHERE id = ?", (session_id,)).fetchone()
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to generate and download a document.")
+
+        paper_row = conn.execute("SELECT * FROM papers WHERE id = ?", (session_id,)).fetchone()
         if paper_row is None:
+            raise HTTPException(status_code=404, detail="Unknown session — please re-upload.")
+        # A guest-uploaded paper (created_by_user_id NULL) is claimed by whoever signs in
+        # to generate it; an already-claimed paper must belong to this same user.
+        if paper_row["created_by_user_id"] is not None and paper_row["created_by_user_id"] != current_user["id"]:
             raise HTTPException(status_code=404, detail="Unknown session — please re-upload.")
 
         model_paper = conn.execute(
@@ -184,9 +350,9 @@ async def generate(
         conn.execute(
             "UPDATE papers SET status='generated', edited_json=?, class_name=?, subject=?, "
             "assessment_title=?, marks_total=?, model_paper_id=?, generated_docx_path=?, "
-            "missing_icons_json=?, updated_at=datetime('now') WHERE id=?",
+            "missing_icons_json=?, created_by_user_id=?, updated_at=datetime('now') WHERE id=?",
             (json.dumps(extraction_json), class_name, subject, assessment_title, marks_total,
-             model_paper["id"], out_path, json.dumps(missing_icons), session_id),
+             model_paper["id"], out_path, json.dumps(missing_icons), current_user["id"], session_id),
         )
         conn.commit()
     finally:
@@ -199,8 +365,26 @@ async def generate(
 
 
 @app.get("/api/download/{filename}")
-def download(filename: str):
-    path = os.path.join(GENERATED_DIR, filename)
+def download(filename: str, request: Request):
+    paper_id = filename[:-5] if filename.endswith(".docx") else filename
+
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to download this document.")
+        paper_row = conn.execute(
+            "SELECT generated_docx_path, created_by_user_id FROM papers WHERE id = ?", (paper_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+    # Same 404 whether the paper doesn't exist or just isn't this user's — don't leak
+    # which one it is.
+    if paper_row is None or paper_row["created_by_user_id"] != current_user["id"]:
+        raise HTTPException(status_code=404, detail="File not found")
+
+    path = paper_row["generated_docx_path"] or os.path.join(GENERATED_DIR, filename)
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(

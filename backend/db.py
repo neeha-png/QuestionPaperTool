@@ -16,7 +16,8 @@ import sqlite3
 import time
 
 HERE = os.path.dirname(__file__)
-DB_PATH = os.path.join(HERE, "questionpaper.db")
+# Overridable so tests can point at an isolated throwaway file instead of the real dev DB.
+DB_PATH = os.environ.get("QP_DB_PATH", os.path.join(HERE, "questionpaper.db"))
 BACKUP_DIR = os.path.join(HERE, "db_backups")
 
 SCHEMA = """

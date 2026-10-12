@@ -31,8 +31,10 @@ one is the way it is before "simplifying" something that looks odd in isolation.
    ```
    python migrate_v1_to_v2.py
    ```
-   This creates `backend/questionpaper.db` and seeds it with the Johnson Kids School
-   config and icon library. Safe to re-run; it does nothing if already migrated.
+   This creates `backend/questionpaper.db`, seeds it with the Johnson Kids School config
+   and icon library, and prints a **join code** for that school. The placeholder
+   `owner@local` user it creates has no password and can't log in — sign up for a real
+   account instead (see below) and join with that code.
 
 5. Start the server:
    ```
@@ -40,6 +42,27 @@ one is the way it is before "simplifying" something that looks odd in isolation.
    ```
 
 6. Open <http://127.0.0.1:8000> in a browser.
+
+## Auth (Phase 1b)
+
+A visitor can upload photos and review the extracted paper entirely as a **guest** — no
+account needed for that part. Only generating/downloading the final `.docx` requires
+signing in, at which point the paper becomes owned by whoever generated it (nobody else
+can download it). There's no login page yet (that's next, Phase 2a) — for now, use the
+JSON API directly:
+
+```
+POST /api/auth/signup   {"mode": "join", "join_code": "...", "email": "...", "password": "..."}
+                     or  {"mode": "create", "school_name": "...", "email": "...", "password": "..."}
+POST /api/auth/login    {"email": "...", "password": "..."}
+POST /api/auth/logout
+GET  /api/auth/me
+```
+
+Run `python test_app_auth.py` from `backend/` to exercise the whole flow (signup, login,
+guest upload, cross-user download isolation) against a throwaway database — this is the
+test suite for the most security-sensitive code in the project, so run it after touching
+anything in `app.py`, `auth.py`, or `db.py`.
 
 ## Project layout
 
@@ -55,11 +78,12 @@ one is the way it is before "simplifying" something that looks odd in isolation.
   the icon library yet instead of guessing.
 - `backend/db.py` — the SQLite persistence layer (schools, users, model papers, papers,
   icons, sessions). Plain `sqlite3`, no ORM; one connection per request, WAL mode.
+- `backend/auth.py` — password hashing (stdlib `scrypt`) and session-cookie helpers.
 - `backend/migrate_v1_to_v2.py` — one-time script that seeds the database from the old
   `templates/*.json` + `icons/manifest.json` files. Run once after a fresh clone.
 - `backend/app.py` — the FastAPI server tying it together (upload → review → generate →
-  download). Real multi-user auth isn't wired up yet (planned next) — until then, the
-  app acts as the single user created by the migration script.
+  download) plus `/api/auth/*`. Guests can upload/review; generating and downloading
+  require a real account (see "Auth" below).
 - `frontend/index.html` — the single-page UI.
 - `templates/johnson_kids_school.json` — the original school config, now only read once
   by `migrate_v1_to_v2.py`; the live source of truth is the database afterward.
@@ -77,8 +101,11 @@ leaves a labeled blank placeholder instead of guessing. To add the real icon:
 ## Known limitations
 
 - Local only — no deployment/hosting set up yet.
-- Papers now persist in SQLite (survive a server restart), but there's no real login
-  yet — the app acts as a single implicit user. Multi-teacher auth is next.
+- No login page yet — auth is API-only until Phase 2a builds real pages.
+- A school created via `POST /api/auth/signup` (mode="create") has no logo yet (the
+  "upload a logo during review" flow is designed but not built) — generating a document
+  for a brand-new logo-less school will fail. Join the pre-migrated Johnson Kids School
+  (which has a real logo) to test generation end-to-end until that's wired up.
 - The review screen edits extracted content as raw JSON per section, not a polished
   form — functional but not pretty yet.
 - Diagrams only render automatically if they're a radial (exactly 4 branches) or tree

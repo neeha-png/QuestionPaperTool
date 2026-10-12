@@ -152,6 +152,7 @@ document.getElementById("btn-upload").addEventListener("click", async () => {
   status.textContent = "Reading photos... this can take a moment.";
 
   const fd = new FormData();
+  fd.append("template_name", document.getElementById("template").value);
   for (const f of selectedFiles) fd.append("files", f);
 
   try {
