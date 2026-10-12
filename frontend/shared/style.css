@@ -45,6 +45,7 @@ select, textarea {
   color: var(--text);
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+select option, select optgroup { color: var(--text); background: #fff; font-style: normal; }
 textarea { font-family: ui-monospace, monospace; font-size: 13px; min-height: 90px; }
 label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
 
