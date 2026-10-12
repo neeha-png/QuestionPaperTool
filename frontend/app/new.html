@@ -343,7 +343,11 @@ function commitAnyRawSections() {
   for (let i = 0; i < sectionModes.length; i++) {
     if (sectionModes[i] !== "raw") continue;
     const ta = rawTextareas[rawIdx++];
-    try { extraction.sections[i].items = JSON.parse(ta.value); }
+    try {
+      const parsed = JSON.parse(ta.value);
+      extraction.sections[i].items = parsed.items;
+      if ("reference_table" in parsed) extraction.sections[i].reference_table = parsed.reference_table;
+    }
     catch (e) { alert(`Section ${extraction.sections[i].roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`); throw e; }
   }
 }

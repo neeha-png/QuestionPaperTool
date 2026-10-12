@@ -346,6 +346,14 @@ function renderSections(container, extraction, sectionModes) {
   });
 }
 
+function referenceTableHtml(grid) {
+  if (!grid || !grid.length) return "";
+  const rows = grid.map(row => `<tr>${row.map(cell =>
+    `<td style="border:1px solid var(--border); padding:5px 10px; text-align:center; font-family:ui-monospace,monospace; font-size:13px;">${escapeAttr(cell)}</td>`
+  ).join("")}</tr>`).join("");
+  return `<div style="overflow-x:auto;"><table style="border-collapse:collapse; margin:2px 0 4px;">${rows}</table></div>`;
+}
+
 function renderSectionCard(card, extraction, idx, sectionModes) {
   const section = extraction.sections[idx];
   const editor = KIND_EDITORS[section.kind];
@@ -361,11 +369,14 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
       </div>
     </div>
     ${section.needs_review ? `<div class="note"><span style="color:var(--warning); font-weight:700;">⚠</span><div>${section.review_note || "Needs a look."}</div></div>` : ""}
+    ${section.reference_table ? referenceTableHtml(section.reference_table) : ""}
   `;
 
   let bodyHtml;
   if (mode === "raw") {
-    bodyHtml = `<textarea data-raw-json rows="8">${JSON.stringify(section.items === undefined ? null : section.items, null, 2)}</textarea>`;
+    const rawValue = { items: section.items === undefined ? null : section.items };
+    if (section.reference_table) rawValue.reference_table = section.reference_table;
+    bodyHtml = `<textarea data-raw-json rows="8">${JSON.stringify(rawValue, null, 2)}</textarea>`;
   } else if (editor) {
     const items = ensureItemsShape(section.kind, section.items);
     section.items = items;
@@ -390,7 +401,9 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
     if (mode === "raw") {
       const raw = card.querySelector("[data-raw-json]").value;
       try {
-        section.items = JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        section.items = parsed.items;
+        if ("reference_table" in parsed) section.reference_table = parsed.reference_table;
       } catch (e) {
         alert(`Section ${section.roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`);
         return;

@@ -27,7 +27,18 @@ function previewSectionHtml(section) {
       <span>${escapePreview(section.roman)}. ${escapePreview(section.title)}</span>
       <span>(${escapePreview(section.marks)})</span>
     </div>`;
-  return title + previewBodyHtml(section);
+  const reviewFlag = section.needs_review
+    ? `<div class="note" style="margin-bottom:8px;"><span style="color:var(--warning); font-weight:700;">⚠</span><div>${escapePreview(section.review_note || "Flagged for review.")}</div></div>`
+    : "";
+  return title + reviewFlag + previewReferenceTableHtml(section.reference_table) + previewBodyHtml(section);
+}
+
+function previewReferenceTableHtml(grid) {
+  if (!grid || !grid.length) return "";
+  const rows = grid.map(row => `<tr>${row.map(cell =>
+    `<td style="border:1px solid var(--border); padding:5px 10px; text-align:center; font-family:ui-monospace,monospace; font-size:13px;">${escapePreview(cell)}</td>`
+  ).join("")}</tr>`).join("");
+  return `<table style="border-collapse:collapse; margin:0 0 10px;">${rows}</table>`;
 }
 
 function previewBodyHtml(section) {
