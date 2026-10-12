@@ -90,7 +90,6 @@
   <h1 style="font-size:26px;">Review &amp; edit</h1>
   <p style="margin:-14px 0 0; color:var(--text-muted); font-size:14px;">
     Check anything flagged below, then fill in the header details and generate the document.
-    (This is still the raw-structure editor — a real per-question editor is coming next.)
   </p>
 
   <div class="card">
@@ -122,11 +121,13 @@
 </div>
 
 <script src="/shared/api.js"></script>
+<script src="/shared/review_editor.js"></script>
 <script>
 let sessionId = null;
 let extraction = null;
 let selectedFiles = [];
 let templatesData = [];
+let sectionModes = []; // per-section "structured" | "raw", parallel to extraction.sections
 
 (async () => { renderNavUser(await currentUser()); })();
 
@@ -178,6 +179,7 @@ document.getElementById("btn-upload").addEventListener("click", async () => {
   }
   sessionId = data.session_id;
   extraction = data.extraction;
+  sectionModes = extraction.sections.map(() => "structured");
   status.textContent = "";
   showReview(data.needs_review_sections);
 });
@@ -189,30 +191,24 @@ function showReview(needsReviewList) {
   document.getElementById("assessment_title").value = tpl.default_assessment_title || "";
   document.getElementById("marks_total").value = tpl.default_marks_total || 50;
 
-  const container = document.getElementById("sections");
-  container.innerHTML = "";
-  extraction.sections.forEach((s, i) => {
-    const card = document.createElement("div");
-    card.className = "card";
-    card.innerHTML = `
-      <div style="font-weight:700; font-family:'Baloo 2',sans-serif; font-size:16px;">${s.roman}. ${s.title} <small style="color:var(--text-muted); font-weight:600;">(${s.marks})</small></div>
-      ${s.needs_review ? `<div class="note"><span style="color:var(--warning); font-weight:700;">⚠</span><div>${s.review_note || "Needs a look."}</div></div>` : ""}
-      <label>kind: ${s.kind}</label>
-      <textarea data-idx="${i}">${JSON.stringify(s.items === undefined ? null : s.items, null, 2)}</textarea>
-    `;
-    container.appendChild(card);
-  });
+  renderSections(document.getElementById("sections"), extraction, sectionModes);
 
   document.getElementById("step-upload").classList.remove("active");
   document.getElementById("step-review").classList.add("active");
 }
 
 async function doGenerate() {
-  document.querySelectorAll("#sections textarea").forEach(ta => {
-    const idx = parseInt(ta.dataset.idx, 10);
-    try { extraction.sections[idx].items = JSON.parse(ta.value); }
-    catch (e) { alert(`Section ${extraction.sections[idx].roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`); throw e; }
-  });
+  // Any section still showing its raw-JSON escape hatch hasn't committed that text back
+  // into `extraction` yet (that only happens on "Back to structured view") — do it now
+  // so Generate always sends what's actually on screen.
+  const rawTextareas = document.querySelectorAll("#sections [data-raw-json]");
+  let rawIdx = 0;
+  for (let i = 0; i < sectionModes.length; i++) {
+    if (sectionModes[i] !== "raw") continue;
+    const ta = rawTextareas[rawIdx++];
+    try { extraction.sections[i].items = JSON.parse(ta.value); }
+    catch (e) { alert(`Section ${extraction.sections[i].roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`); return; }
+  }
 
   const fd = new FormData();
   fd.append("session_id", sessionId);

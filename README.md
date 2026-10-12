@@ -82,9 +82,18 @@ anything in `app.py`, `auth.py`, or `db.py`.
 - `backend/migrate_v1_to_v2.py` — one-time script that seeds the database from the old
   `templates/*.json` + `icons/manifest.json` files. Run once after a fresh clone.
 - `backend/app.py` — the FastAPI server tying it together (upload → review → generate →
-  download) plus `/api/auth/*`. Guests can upload/review; generating and downloading
-  require a real account (see "Auth" below).
-- `frontend/index.html` — the single-page UI.
+  download) plus `/api/auth/*`, `/api/papers`, `/api/icons/lookup`. Guests can
+  upload/review; generating and downloading require a real account (see "Auth" below).
+- `frontend/index.html` — upload + review in one page. Review uses a real structured,
+  per-question-kind editor (`frontend/shared/review_editor.js`) — not raw JSON — with a
+  collapsed "Edit raw JSON" escape hatch per section for anything the structured forms
+  don't cover.
+- `frontend/login.html` / `frontend/signup.html` — real auth pages.
+- `frontend/app/papers.html` — the signed-in "My Papers" list.
+- `frontend/shared/` — `style.css` (the warm/friendly design system), `api.js` (fetch
+  helpers + shared nav), `review_editor.js` (the structured review editor, plain JS, no
+  framework — each section re-renders itself on add/remove; text edits mutate the
+  underlying data directly so inputs never lose focus mid-keystroke).
 - `templates/johnson_kids_school.json` — the original school config, now only read once
   by `migrate_v1_to_v2.py`; the live source of truth is the database afterward.
 
@@ -106,7 +115,7 @@ leaves a labeled blank placeholder instead of guessing. To add the real icon:
   "upload a logo during review" flow is designed but not built) — generating a document
   for a brand-new logo-less school will fail. Join the pre-migrated Johnson Kids School
   (which has a real logo) to test generation end-to-end until that's wired up.
-- The review screen edits extracted content as raw JSON per section, not a polished
-  form — functional but not pretty yet.
 - Diagrams only render automatically if they're a radial (exactly 4 branches) or tree
   shape; anything more irregular needs a cropped photo instead (flagged, not guessed).
+- No Preview screen yet (see the plan's task #9) — Generate goes straight to a download
+  link, no "see exactly how it'll look first" step.

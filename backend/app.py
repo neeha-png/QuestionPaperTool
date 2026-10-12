@@ -29,6 +29,7 @@ import auth
 import db
 from extraction import extract_paper
 from assemble import assemble_paper
+from diagrams import lookup_icon
 from paper_builder import PaperBuilder
 
 load_dotenv()
@@ -222,6 +223,17 @@ def me(request: Request):
 # ---------------------------------------------------------------------------
 # Papers
 # ---------------------------------------------------------------------------
+
+@app.get("/api/icons/lookup")
+def icon_lookup(term: str):
+    """Powers the review editor's live icon preview — lets a teacher see immediately
+    whether a typed term (named_picture / picture_fill_blank) resolves to a real icon,
+    instead of only finding out at generate time."""
+    path = lookup_icon(term)
+    if path is None:
+        return {"found": False, "preview_url": None}
+    return {"found": True, "preview_url": f"/icon-assets/{os.path.basename(path)}"}
+
 
 @app.get("/api/papers")
 def list_papers(request: Request):
@@ -425,4 +437,5 @@ def download(filename: str, request: Request):
     )
 
 
+app.mount("/icon-assets", StaticFiles(directory=os.path.join(HERE, "icons")), name="icon-assets")
 app.mount("/", StaticFiles(directory=os.path.join(ROOT, "frontend"), html=True), name="frontend")
