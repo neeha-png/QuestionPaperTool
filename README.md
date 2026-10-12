@@ -20,20 +20,26 @@ one is the way it is before "simplifying" something that looks odd in isolation.
    - Copy it — the free tier works immediately, no billing or credit card required
      (rate-limited, but generous enough for a school's normal usage).
 
-3. Set the key as an environment variable before starting the server. In PowerShell:
-   ```powershell
-   $env:GEMINI_API_KEY = "AIza..."
-   ```
-   (This only lasts for the current terminal session — set it again next time, or add
-   it to your system environment variables if you want it to persist.)
-
-4. Start the server:
+3. Save the key in a `.env` file so you don't have to retype it every time:
    ```
    cd backend
+   echo GEMINI_API_KEY=AIza... > .env
+   ```
+   (`.env` is gitignored — never commit it.)
+
+4. First time only — set up the database:
+   ```
+   python migrate_v1_to_v2.py
+   ```
+   This creates `backend/questionpaper.db` and seeds it with the Johnson Kids School
+   config and icon library. Safe to re-run; it does nothing if already migrated.
+
+5. Start the server:
+   ```
    uvicorn app:app --reload
    ```
 
-5. Open <http://127.0.0.1:8000> in a browser.
+6. Open <http://127.0.0.1:8000> in a browser.
 
 ## Project layout
 
@@ -47,10 +53,16 @@ one is the way it is before "simplifying" something that looks odd in isolation.
 - `backend/assemble.py` — converts that JSON into a `Paper`, generating diagrams and
   resolving icon lookups along the way; reports any "named picture" terms that aren't in
   the icon library yet instead of guessing.
+- `backend/db.py` — the SQLite persistence layer (schools, users, model papers, papers,
+  icons, sessions). Plain `sqlite3`, no ORM; one connection per request, WAL mode.
+- `backend/migrate_v1_to_v2.py` — one-time script that seeds the database from the old
+  `templates/*.json` + `icons/manifest.json` files. Run once after a fresh clone.
 - `backend/app.py` — the FastAPI server tying it together (upload → review → generate →
-  download).
+  download). Real multi-user auth isn't wired up yet (planned next) — until then, the
+  app acts as the single user created by the migration script.
 - `frontend/index.html` — the single-page UI.
-- `templates/` — per-school header configs (logo + name + default assessment title/marks).
+- `templates/johnson_kids_school.json` — the original school config, now only read once
+  by `migrate_v1_to_v2.py`; the live source of truth is the database afterward.
 
 ## Growing the icon library
 
@@ -62,9 +74,11 @@ leaves a labeled blank placeholder instead of guessing. To add the real icon:
 3. Run `python -c "from diagrams import register_icon; register_icon('<term>', '<term>.png')"`
    from `backend/`.
 
-## Known limitations (v1)
+## Known limitations
 
 - Local only — no deployment/hosting set up yet.
+- Papers now persist in SQLite (survive a server restart), but there's no real login
+  yet — the app acts as a single implicit user. Multi-teacher auth is next.
 - The review screen edits extracted content as raw JSON per section, not a polished
   form — functional but not pretty yet.
 - Diagrams only render automatically if they're a radial (exactly 4 branches) or tree

@@ -4,3 +4,4 @@ python-multipart
 python-docx
 Pillow
 google-genai
+python-dotenv

@@ -5,7 +5,6 @@ already know the "correct" shape for (hand-built and user-approved this session)
 the natural check that generalizing build_paper.py into paper_builder.py didn't lose
 anything.
 """
-import json
 import os
 from docx import Document
 from paper_builder import Template, PaperMeta, Section, Question, Paper, PaperBuilder
@@ -14,12 +13,11 @@ from diagrams import draw_tree, lookup_icon
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(HERE)
 
-with open(os.path.join(ROOT, "templates", "johnson_kids_school.json")) as f:
-    tpl_cfg = json.load(f)
-
+# A literal stand-in for a school's config — see test_assemble.py for why this isn't
+# loaded from templates/*.json anymore.
 template = Template(
-    school_name=tpl_cfg["school_name"],
-    logo_path=os.path.join(ROOT, tpl_cfg["logo_path"]),
+    school_name="JOHNSON KIDS SCHOOL",
+    logo_path=os.path.join(ROOT, "templates", "johnson_kids_school_logo.jpeg"),
     assessment_title="EVS Question Paper",
     marks_total=50,
 )

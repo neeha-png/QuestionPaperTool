@@ -1,6 +1,5 @@
 """Tests assemble.py with a synthetic extraction result (no API call), covering every
 question kind including a missing-icon case and an irregular diagram."""
-import json
 import os
 from paper_builder import PaperBuilder
 from assemble import assemble_paper
@@ -8,8 +7,13 @@ from assemble import assemble_paper
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(HERE)
 
-with open(os.path.join(ROOT, "templates", "johnson_kids_school.json")) as f:
-    tpl_cfg = json.load(f)
+# A literal stand-in for a school's config — not loaded from templates/*.json, since
+# that file is now just a one-time migration seed (see migrate_v1_to_v2.py), not live
+# config a test should depend on.
+tpl_cfg = {
+    "school_name": "JOHNSON KIDS SCHOOL",
+    "logo_path": "templates/johnson_kids_school_logo.jpeg",
+}
 
 fake_extraction = {
     "class_name": "2", "subject": "EVS",

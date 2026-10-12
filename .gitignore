@@ -8,9 +8,13 @@ venv/
 # Secrets / local config
 .env
 
-# Runtime data — generated per-upload, not source
+# Runtime data — generated per-upload or by the DB layer, not source
 backend/uploads/
 backend/generated/
+backend/questionpaper.db
+backend/questionpaper.db-wal
+backend/questionpaper.db-shm
+backend/db_backups/
 
 # Scratch copy used only for publishing the UI mockup artifact — canonical
 # source lives in the Claude session scratchpad, not in this repo
