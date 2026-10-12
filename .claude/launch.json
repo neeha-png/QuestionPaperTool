@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "question-paper-tool",
+      "runtimeExecutable": "uvicorn",
+      "runtimeArgs": ["app:app", "--reload", "--app-dir", "backend"],
+      "port": 8000
+    }
+  ]
+}

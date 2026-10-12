@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+
+# Secrets / local config
+.env
+
+# Runtime data — generated per-upload, not source
+backend/uploads/
+backend/generated/
+
+# Scratch copy used only for publishing the UI mockup artifact — canonical
+# source lives in the Claude session scratchpad, not in this repo
+backend/_mockup/

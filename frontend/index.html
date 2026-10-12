@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Question Paper Tool</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Arial, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; }
+  .step { display: none; }
+  .step.active { display: block; }
+  .card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  .card.flag { border-color: #d97706; background: #fffbeb; }
+  .card h3 { margin: 0 0 0.5rem 0; }
+  label { display: block; margin: 0.6rem 0 0.2rem; font-size: 0.9rem; color: #555; }
+  input[type=text], input[type=number], select, textarea { width: 100%; box-sizing: border-box; padding: 0.4rem; font-size: 0.95rem; }
+  textarea { font-family: ui-monospace, monospace; font-size: 0.82rem; min-height: 90px; }
+  button { background: #2563eb; color: white; border: none; border-radius: 6px; padding: 0.6rem 1.2rem; font-size: 0.95rem; cursor: pointer; margin-top: 1rem; }
+  button:hover { background: #1d4ed8; }
+  button:disabled { background: #94a3b8; cursor: not-allowed; }
+  .note { color: #92400e; font-size: 0.85rem; margin-top: 0.3rem; }
+  .row { display: flex; gap: 1rem; }
+  .row > div { flex: 1; }
+  #status { color: #555; font-size: 0.9rem; }
+  .missing { color: #b45309; }
+  a.download { display: inline-block; margin-top: 1rem; font-size: 1rem; }
+  .dropzone { border: 2px dashed #cbd5e1; border-radius: 8px; padding: 1.4rem 1rem; text-align: center; color: #64748b; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  .dropzone.dragover { border-color: #2563eb; background: #eff6ff; color: #2563eb; }
+  .link-btn { background: none; border: none; color: #2563eb; text-decoration: underline; cursor: pointer; padding: 0; margin: 0; font-size: inherit; }
+  #photo-list { list-style: none; padding: 0; margin: 0.6rem 0 0; }
+  #photo-list li { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.6rem; border: 1px solid #e5e7eb; border-radius: 6px; margin-bottom: 0.3rem; font-size: 0.88rem; }
+  #photo-list button { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0.3rem; margin: 0; }
+</style>
+</head>
+<body>
+
+<h1>Question Paper Tool</h1>
+
+<section id="step-upload" class="step active">
+  <p>Upload photos of the handwritten paper, pick a template, and I'll read it automatically.</p>
+  <label>Photos (in reading order)</label>
+  <div id="dropzone" class="dropzone">
+    <p>Drag photos here, or <button type="button" id="btn-choose" class="link-btn">choose files</button> (you can select or drop multiple at once, and add more after)</p>
+    <input type="file" id="photos" multiple accept="image/*" hidden>
+  </div>
+  <ul id="photo-list"></ul>
+  <label>Template</label>
+  <select id="template"></select>
+  <div id="status"></div>
+  <button id="btn-upload">Upload & Read</button>
+</section>
+
+<section id="step-review" class="step">
+  <h2>Review</h2>
+  <p>Check anything flagged below, then fill in the header details and generate the document.</p>
+
+  <div class="card">
+    <h3>Header</h3>
+    <div class="row">
+      <div><label>Class</label><input type="text" id="class_name"></div>
+      <div><label>Subject</label><input type="text" id="subject"></div>
+    </div>
+    <div class="row">
+      <div><label>Assessment title</label><input type="text" id="assessment_title"></div>
+      <div><label>Marks total</label><input type="number" id="marks_total"></div>
+    </div>
+  </div>
+
+  <div id="sections"></div>
+
+  <div id="missing-icons"></div>
+  <button id="btn-generate">Generate Document</button>
+  <div id="result"></div>
+</section>
+
+<script>
+const API = "";
+let sessionId = null;
+let extraction = null;
+let selectedFiles = [];
+let templatesData = [];
+
+function formatError(err) {
+  if (!err) return "Unknown error";
+  if (typeof err.detail === "string") return err.detail;
+  if (Array.isArray(err.detail)) {
+    return err.detail.map(d => {
+      const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "field";
+      return `${field}: ${d.msg}`;
+    }).join("; ");
+  }
+  return JSON.stringify(err.detail || err);
+}
+
+async function loadTemplates() {
+  const res = await fetch(`${API}/api/templates`);
+  templatesData = await res.json();
+  const sel = document.getElementById("template");
+  sel.innerHTML = templatesData.map(t => `<option value="${t.name}">${t.school_name}</option>`).join("");
+}
+loadTemplates();
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("photos");
+const photoList = document.getElementById("photo-list");
+
+document.getElementById("btn-choose").addEventListener("click", (e) => {
+  e.stopPropagation();
+  fileInput.click();
+});
+dropzone.addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", () => {
+  addFiles(fileInput.files);
+  fileInput.value = ""; // so selecting the same file again later still fires 'change'
+});
+
+["dragenter", "dragover"].forEach(evt => dropzone.addEventListener(evt, (e) => {
+  e.preventDefault();
+  dropzone.classList.add("dragover");
+}));
+["dragleave", "drop"].forEach(evt => dropzone.addEventListener(evt, (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+}));
+dropzone.addEventListener("drop", (e) => {
+  const files = [...e.dataTransfer.files].filter(f => f.type.startsWith("image/"));
+  addFiles(files);
+});
+
+function addFiles(fileList) {
+  for (const f of fileList) selectedFiles.push(f);
+  renderPhotoList();
+}
+
+function removeFile(idx) {
+  selectedFiles.splice(idx, 1);
+  renderPhotoList();
+}
+
+function renderPhotoList() {
+  photoList.innerHTML = selectedFiles.map((f, i) =>
+    `<li>${i + 1}. ${f.name} <button type="button" data-idx="${i}" title="Remove">&times;</button></li>`
+  ).join("");
+  photoList.querySelectorAll("button").forEach(btn =>
+    btn.addEventListener("click", () => removeFile(parseInt(btn.dataset.idx, 10)))
+  );
+}
+
+document.getElementById("btn-upload").addEventListener("click", async () => {
+  if (!selectedFiles.length) { alert("Choose at least one photo."); return; }
+  const status = document.getElementById("status");
+  status.textContent = "Reading photos... this can take a moment.";
+
+  const fd = new FormData();
+  for (const f of selectedFiles) fd.append("files", f);
+
+  try {
+    const res = await fetch(`${API}/api/upload`, { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.json();
+      status.textContent = "Error: " + formatError(err);
+      return;
+    }
+    const data = await res.json();
+    sessionId = data.session_id;
+    extraction = data.extraction;
+    status.textContent = "";
+    showReview(data.needs_review_sections);
+  } catch (e) {
+    status.textContent = "Error: " + e;
+  }
+});
+
+function showReview(needsReviewList) {
+  document.getElementById("class_name").value = extraction.class_name || "";
+  document.getElementById("subject").value = extraction.subject || "";
+  const tpl = templatesData.find(t => t.name === document.getElementById("template").value) || {};
+  document.getElementById("assessment_title").value = tpl.default_assessment_title || "";
+  document.getElementById("marks_total").value = tpl.default_marks_total || 50;
+
+  const container = document.getElementById("sections");
+  container.innerHTML = "";
+  extraction.sections.forEach((s, i) => {
+    const card = document.createElement("div");
+    card.className = "card" + (s.needs_review ? " flag" : "");
+    card.innerHTML = `
+      <h3>${s.roman}. ${s.title} <small>(${s.marks})</small></h3>
+      ${s.needs_review ? `<div class="note">⚠ ${s.review_note || "Needs a look."}</div>` : ""}
+      <label>kind: ${s.kind}</label>
+      <textarea data-idx="${i}">${JSON.stringify(s.items === undefined ? null : s.items, null, 2)}</textarea>
+    `;
+    container.appendChild(card);
+  });
+
+  document.getElementById("step-upload").classList.remove("active");
+  document.getElementById("step-review").classList.add("active");
+}
+
+document.getElementById("btn-generate").addEventListener("click", async () => {
+  // apply any edits made in the textareas back into the extraction object
+  document.querySelectorAll("#sections textarea").forEach(ta => {
+    const idx = parseInt(ta.dataset.idx, 10);
+    try {
+      extraction.sections[idx].items = JSON.parse(ta.value);
+    } catch (e) {
+      alert(`Section ${extraction.sections[idx].roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`);
+      throw e;
+    }
+  });
+
+  const fd = new FormData();
+  fd.append("session_id", sessionId);
+  fd.append("template_name", document.getElementById("template").value);
+  fd.append("class_name", document.getElementById("class_name").value);
+  fd.append("subject", document.getElementById("subject").value);
+  fd.append("assessment_title", document.getElementById("assessment_title").value);
+  fd.append("marks_total", document.getElementById("marks_total").value);
+  fd.append("edited_extraction", JSON.stringify(extraction));
+
+  const result = document.getElementById("result");
+  result.textContent = "Generating...";
+
+  const res = await fetch(`${API}/api/generate`, { method: "POST", body: fd });
+  if (!res.ok) {
+    const err = await res.json();
+    result.textContent = "Error: " + formatError(err);
+    return;
+  }
+  const data = await res.json();
+  let html = `<a class="download" href="${data.download_url}">Download the .docx</a>`;
+  if (data.missing_icons.length) {
+    html += `<div class="missing"><strong>No icon yet for:</strong><ul>` +
+      data.missing_icons.map(m => `<li>${m.section}: "${m.term}" — left as a blank placeholder</li>`).join("") +
+      `</ul></div>`;
+  }
+  result.innerHTML = html;
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,380 @@
+"""
+Generates a polished .docx exam paper from structured content.
+
+This module is a generalized port of the hand-written build_paper*.py scripts produced
+during manual iteration on three real papers (Class 3 English, Class 2 English, Class 2
+EVS). Every formatting rule here was arrived at by trial and error against real teacher
+feedback — see PLAN.md in the project root for the history. Nothing here should be
+"simplified" without re-checking against that history; several of these choices look
+over-engineered in isolation but exist because the obvious simpler approach broke in
+Word (see the tblW/floating-image/VML-line notes inline below).
+"""
+
+from dataclasses import dataclass, field
+from typing import Optional
+from docx import Document
+from docx.shared import Pt, Cm, Inches, Emu
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml.ns import qn
+from docx.oxml import OxmlElement
+
+
+# ---------------------------------------------------------------------------
+# Low-level OOXML helpers (all empirically necessary — see module docstring)
+# ---------------------------------------------------------------------------
+
+def remove_table_borders(table):
+    tblPr = table._tbl.tblPr
+    borders = OxmlElement('w:tblBorders')
+    for edge in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:val'), 'nil')
+        borders.append(el)
+    tblPr.append(borders)
+
+
+def set_fixed_table_width(table, width):
+    # tblLayout=fixed + explicit column/cell widths isn't enough on its own — a table's
+    # own overall width declaration defaults to type="auto" w="0", which some Word
+    # versions still honor over the fixed layout, shrinking/misplacing the table.
+    table.autofit = False
+    tblPr = table._tbl.tblPr
+    tblW = tblPr.find(qn('w:tblW'))
+    if tblW is None:
+        tblW = OxmlElement('w:tblW')
+        tblPr.insert(0, tblW)
+    tblW.set(qn('w:type'), 'dxa')
+    tblW.set(qn('w:w'), str(Emu(int(width)).twips))
+
+
+def set_page_border(section, size=8, space=24, color='000000'):
+    sectPr = section._sectPr
+    pgBorders = OxmlElement('w:pgBorders')
+    pgBorders.set(qn('w:offsetFrom'), 'page')
+    for edge in ('top', 'left', 'bottom', 'right'):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:val'), 'single')
+        el.set(qn('w:sz'), str(size))
+        el.set(qn('w:space'), str(space))
+        el.set(qn('w:color'), color)
+        pgBorders.append(el)
+    sectPr.append(pgBorders)
+
+
+def add_divider_border(paragraph):
+    # Plain paragraph bottom border. This is deliberately NOT a table or a drawn line —
+    # both were tried and failed (table: tblW auto/0 bug plus float-image wrap conflicts;
+    # VML line: rendered ~0.33in longer than its own specified coordinate, unexplained).
+    # A paragraph border just works IF nothing else (like a floating image) is sharing
+    # its row — keep the header's logo in its own table cell, never a floating/wrapped
+    # image, or this regresses.
+    pPr = paragraph._p.get_or_add_pPr()
+    pBdr = OxmlElement('w:pBdr')
+    bottom = OxmlElement('w:bottom')
+    bottom.set(qn('w:val'), 'single')
+    bottom.set(qn('w:sz'), '6')
+    bottom.set(qn('w:space'), '1')
+    bottom.set(qn('w:color'), '000000')
+    pBdr.append(bottom)
+    pPr.append(pBdr)
+
+
+# ---------------------------------------------------------------------------
+# Structured input model
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Template:
+    school_name: str
+    logo_path: str
+    assessment_title: str  # e.g. "Summative Assessment – 1 2026-27" or "EVS Question Paper"
+    marks_total: int       # the school's fixed standard total for this template, if known
+
+
+@dataclass
+class PaperMeta:
+    class_name: str        # e.g. "3"
+    subject: str            # e.g. "English"
+
+
+@dataclass
+class Question:
+    kind: str                       # "plain" | "two_col" | "match" | "mcq" | "picture_blank" | "named_picture" | "picture_fill_blank" | "diagram" | "heading_only"
+    items: list = field(default_factory=list)   # meaning depends on `kind`, see build_section
+    picture_path: Optional[str] = None           # for kind="diagram"
+
+
+@dataclass
+class Section:
+    roman: str
+    title: str
+    marks: str
+    questions: list = field(default_factory=list)  # list[Question]
+    reference_table: Optional[list] = None  # 2D list[list[str]], a reference grid shown above the section's blanks
+
+
+@dataclass
+class Paper:
+    template: Template
+    meta: PaperMeta
+    sections: list = field(default_factory=list)  # list[Section]
+
+
+# ---------------------------------------------------------------------------
+# Builder
+# ---------------------------------------------------------------------------
+
+class PaperBuilder:
+    def __init__(self, paper: Paper):
+        self.paper = paper
+        self.doc = Document()
+        style = self.doc.styles['Normal']
+        style.font.name = 'Times New Roman'
+        style.font.size = Pt(12)
+
+        section = self.doc.sections[0]
+        section.top_margin = Inches(0.5)
+        section.bottom_margin = Inches(0.5)
+        section.left_margin = Inches(0.5)
+        section.right_margin = Inches(0.5)
+        set_page_border(section)
+
+        self.section = section
+        self.usable_width = section.page_width - section.left_margin - section.right_margin
+
+    # -- header -------------------------------------------------------------
+
+    def _build_header(self):
+        tpl = self.paper.template
+        meta = self.paper.meta
+        section = self.section
+        usable_width = self.usable_width
+
+        section.different_first_page_header_footer = True
+        first_header = section.first_page_header
+        first_header.paragraphs[0].text = ""
+
+        logo_col_width = Inches(1.3)
+        title_col_width = usable_width - logo_col_width
+
+        top_table = first_header.add_table(rows=1, cols=2, width=usable_width)
+        remove_table_borders(top_table)
+        set_fixed_table_width(top_table, usable_width)
+        top_table.columns[0].width = logo_col_width
+        top_table.columns[1].width = title_col_width
+        top_table.rows[0].cells[0].width = logo_col_width
+        top_table.rows[0].cells[1].width = title_col_width
+
+        logo_cell = top_table.cell(0, 0)
+        logo_p = logo_cell.paragraphs[0]
+        logo_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        logo_p.add_run().add_picture(tpl.logo_path, height=Inches(0.7))
+
+        title_cell = top_table.cell(0, 1)
+
+        def title_line(text, size, first=False):
+            p = title_cell.paragraphs[0] if first else title_cell.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = p.add_run(text)
+            r.bold = True
+            r.font.size = Pt(size)
+            return p
+
+        title_line(tpl.school_name, 16, first=True)
+        title_line(tpl.assessment_title, 12)
+
+        first_header.add_paragraph()
+
+        def field_line(left, right):
+            p = first_header.add_paragraph()
+            p.paragraph_format.tab_stops.add_tab_stop(usable_width, alignment=WD_TAB_ALIGNMENT.RIGHT)
+            r = p.add_run(f"{left}\t{right}")
+            r.bold = True
+            return p
+
+        field_line(f"Class: {meta.class_name}", f"Subject: {meta.subject}")
+        field_line("Name: ______________________", f"Marks: {tpl.marks_total}")
+
+        section.header.paragraphs[0].text = ""
+
+        divider_p = self.doc.add_paragraph()
+        add_divider_border(divider_p)
+
+    # -- section helpers ------------------------------------------------
+
+    def _section_title(self, roman, text, marks):
+        p = self.doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(10)
+        p.paragraph_format.space_after = Pt(4)
+        p.paragraph_format.tab_stops.add_tab_stop(self.usable_width, alignment=WD_TAB_ALIGNMENT.RIGHT)
+        r = p.add_run(f"{roman}. {text}\t{marks}")
+        r.bold = True
+
+    def _reference_table(self, grid):
+        # A literal reference grid (e.g. letters to build words from) the student reads
+        # from — unlike every other table in this document, it needs visible borders so
+        # each cell reads as a distinct reference cell, not a layout trick.
+        if not grid:
+            return
+        rows, cols = len(grid), max(len(r) for r in grid)
+        table = self.doc.add_table(rows=rows, cols=cols)
+        table.style = 'Table Grid'
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        for i, row in enumerate(grid):
+            for j in range(cols):
+                cell = table.cell(i, j)
+                cell.text = row[j] if j < len(row) else ""
+                cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        self.doc.add_paragraph()
+
+    def _plain_para(self, text, indent=Cm(0.6), with_answer_line=False):
+        p = self.doc.add_paragraph()
+        p.paragraph_format.left_indent = indent
+        p.paragraph_format.space_after = Pt(6)
+        p.add_run(text)
+        if with_answer_line:
+            lp = self.doc.add_paragraph()
+            lp.paragraph_format.left_indent = indent
+            lp.paragraph_format.space_after = Pt(6)
+            lp.add_run("_" * 60)
+
+    def _two_col_table(self, items):
+        table = self.doc.add_table(rows=len(items), cols=2)
+        table.autofit = True
+        remove_table_borders(table)
+        for i, (left, right) in enumerate(items):
+            table.cell(i, 0).text = left
+            table.cell(i, 1).text = right
+        self.doc.add_paragraph()
+
+    def _match_table(self, pairs_a, pairs_b, header_a="A", header_b="B"):
+        rows = max(len(pairs_a), len(pairs_b)) + 1
+        table = self.doc.add_table(rows=rows, cols=3)
+        remove_table_borders(table)
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.cell(0, 0).text = header_a
+        table.cell(0, 2).text = header_b
+        for c in (table.cell(0, 0), table.cell(0, 2)):
+            for run in c.paragraphs[0].runs:
+                run.bold = True
+        for i, a in enumerate(pairs_a, start=1):
+            table.cell(i, 0).text = a
+            cell = table.cell(i, 1)
+            cell.text = "(    )"
+            cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for i, b in enumerate(pairs_b, start=1):
+            table.cell(i, 2).text = b
+        table.columns[1].width = Cm(1.5)
+        for row in table.rows:
+            row.cells[1].width = Cm(1.5)
+        self.doc.add_paragraph()
+
+    def _mcq_block(self, items):
+        # items: list of (question_text, [options])
+        for q, opts in items:
+            p = self.doc.add_paragraph()
+            p.paragraph_format.left_indent = Cm(0.6)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.tab_stops.add_tab_stop(
+                self.usable_width - Cm(0.6), alignment=WD_TAB_ALIGNMENT.RIGHT)
+            p.add_run(f"{q}\t(    )")
+            self._plain_para("     ".join(opts), indent=Cm(1.0))
+
+    def _named_picture_row(self, label, icon_path):
+        table = self.doc.add_table(rows=1, cols=2)
+        remove_table_borders(table)
+        table.columns[0].width = Cm(3.2)
+        table.rows[0].cells[0].width = Cm(3.2)
+        icon_p = table.cell(0, 0).paragraphs[0]
+        icon_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        icon_p.add_run().add_picture(icon_path, width=Cm(2.6))
+        table.cell(0, 1).paragraphs[0].add_run(f"{label} __________________________")
+        self.doc.add_paragraph()
+
+    def _picture_fill_blank_item(self, before, after, icon_path):
+        # A sentence with a picture sitting mid-sentence (e.g. "The ___ is in the box.")
+        # shown once with the real picture inline, then again below with a blank — the
+        # student writes the word into the blank. Different from named_picture, which is
+        # a plain numbered list of items to label, not sentences.
+        before = (before or "").strip()
+        after = (after or "").strip()
+
+        p = self.doc.add_paragraph()
+        p.paragraph_format.left_indent = Cm(0.6)
+        p.paragraph_format.space_after = Pt(2)
+        if before:
+            p.add_run(before + "  ")
+        if icon_path:
+            p.add_run().add_picture(icon_path, height=Cm(0.9))
+        else:
+            r = p.add_run("[ picture ]")
+            r.italic = True
+        if after:
+            p.add_run("  " + after)
+
+        bp = self.doc.add_paragraph()
+        bp.paragraph_format.left_indent = Cm(0.6)
+        bp.paragraph_format.space_after = Pt(10)
+        blank_text = "  ".join(x for x in [before, "_" * 15, after] if x)
+        bp.add_run(blank_text)
+
+    def _picture_blank(self, label="[ Insert picture here ]"):
+        p = self.doc.add_paragraph()
+        p.paragraph_format.left_indent = Cm(0.6)
+        r = p.add_run(label)
+        r.italic = True
+        box_table = self.doc.add_table(rows=1, cols=1)
+        remove_table_borders(box_table)
+        box_table.rows[0].height = Cm(3)
+        box_table.cell(0, 0).text = ""
+        self.doc.add_paragraph()
+
+    def _diagram(self, picture_path, width_in=6.0):
+        p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.add_run().add_picture(picture_path, width=Inches(width_in))
+        self.doc.add_paragraph()
+
+    # -- public API -------------------------------------------------------------
+
+    def build(self, out_path):
+        self._build_header()
+        for section in self.paper.sections:
+            self._section_title(section.roman, section.title, section.marks)
+            if section.reference_table:
+                self._reference_table(section.reference_table)
+            for q in section.questions:
+                if q.kind == "plain":
+                    for item in q.items:
+                        self._plain_para(item, with_answer_line=False)
+                elif q.kind == "plain_with_lines":
+                    for item in q.items:
+                        self._plain_para(item, with_answer_line=True)
+                elif q.kind == "two_col":
+                    self._two_col_table(q.items)
+                elif q.kind == "match":
+                    pairs_a, pairs_b = q.items
+                    self._match_table(pairs_a, pairs_b)
+                elif q.kind == "mcq":
+                    self._mcq_block(q.items)
+                elif q.kind == "named_picture":
+                    for label, icon_path in q.items:
+                        self._named_picture_row(label, icon_path)
+                elif q.kind == "picture_fill_blank":
+                    for item in q.items:
+                        self._picture_fill_blank_item(
+                            item.get("before", ""), item.get("after", ""), item.get("icon_path"))
+                elif q.kind == "picture_blank":
+                    if q.items:
+                        self._picture_blank(label=f"{q.items[0]}  [ Insert picture here ]")
+                    else:
+                        self._picture_blank()
+                elif q.kind == "diagram":
+                    self._diagram(q.picture_path)
+                elif q.kind == "heading_only":
+                    pass
+                else:
+                    raise ValueError(f"Unknown question kind: {q.kind}")
+        self.doc.save(out_path)
+        return out_path
