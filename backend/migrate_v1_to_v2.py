@@ -60,6 +60,25 @@ def migrate():
             (school_id, "Summative Assessment – 1", cfg.get("default_assessment_title", ""),
              cfg.get("default_marks_total", 50), "roman", user_id),
         )
+        # The three confirmed presets (see the plan's "Model-paper presets" section):
+        # Formative and Summative render identically today (same 'classroom' pattern,
+        # different title/marks only) — Board Model is pattern='board', but its distinct
+        # rendering (lettered sections, continuous numbering, per-question marks) isn't
+        # wired into extraction/assemble/paper_builder yet (Phase 3), so selecting it
+        # currently renders the same as classroom. Still seeded so it's a real, selectable
+        # option rather than hidden until that engineering lands.
+        conn.execute(
+            "INSERT INTO model_papers (school_id, name, assessment_title, marks_total, "
+            "numbering_style, pattern, is_default, created_by) VALUES (?,?,?,?,'roman','classroom',0,?)",
+            (school_id, "Formative Assessment", "Formative Assessment – 1 2026-27",
+             cfg.get("default_marks_total", 50), user_id),
+        )
+        conn.execute(
+            "INSERT INTO model_papers (school_id, name, assessment_title, marks_total, "
+            "numbering_style, pattern, section_label_style, numbering_scope, marks_granularity, "
+            "is_default, created_by) VALUES (?,?,?,?,'roman','board','letter','continuous','per_question',0,?)",
+            (school_id, "Board Model", "Board Model 2026-27", cfg.get("default_marks_total", 50), user_id),
+        )
 
         n_icons = 0
         if os.path.exists(MANIFEST_PATH):

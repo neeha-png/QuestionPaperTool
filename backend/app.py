@@ -300,15 +300,17 @@ def list_templates():
     conn = db.get_db()
     try:
         rows = conn.execute(
-            "SELECT mp.id, mp.assessment_title, mp.marks_total, s.id as school_id, "
-            "s.school_name, s.logo_path FROM model_papers mp JOIN schools s ON s.id = mp.school_id "
-            "ORDER BY s.school_name, mp.name"
+            "SELECT mp.id, mp.name, mp.pattern, mp.assessment_title, mp.marks_total, "
+            "s.id as school_id, s.school_name, s.logo_path FROM model_papers mp "
+            "JOIN schools s ON s.id = mp.school_id ORDER BY s.school_name, mp.name"
         ).fetchall()
     finally:
         conn.close()
     return [
         {
-            "name": str(r["id"]),
+            "id": r["id"],
+            "model_paper_name": r["name"],
+            "pattern": r["pattern"],
             "school_id": r["school_id"],
             "school_name": r["school_name"],
             "default_assessment_title": r["assessment_title"] or "",
