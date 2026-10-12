@@ -32,16 +32,18 @@ function previewHeaderHtml(header) {
     </div>`;
 }
 
+// Deliberately does NOT show needs_review/review_note here — that's editorial metadata
+// for the Review screen, never written into the actual .docx (confirmed against
+// paper_builder.py), so it has no business appearing in a "what will actually print"
+// preview. Same reasoning applies to every fallback below: show nothing rather than an
+// explanatory note, unless the real document itself prints something in that spot.
 function previewSectionHtml(section) {
   const title = `
     <div style="display:flex; justify-content:space-between; font-weight:700; font-family:'Baloo 2',sans-serif; font-size:14px; margin-bottom:8px;">
       <span>${escapePreview(section.roman)}. ${escapePreview(section.title)}</span>
       <span>(${escapePreview(section.marks)})</span>
     </div>`;
-  const reviewFlag = section.needs_review
-    ? `<div class="note" style="margin-bottom:8px;"><span style="color:var(--warning); font-weight:700;">⚠</span><div>${escapePreview(section.review_note || "Flagged for review.")}</div></div>`
-    : "";
-  return title + reviewFlag + previewReferenceTableHtml(section.reference_table) + previewBodyHtml(section);
+  return title + previewReferenceTableHtml(section.reference_table) + previewBodyHtml(section);
 }
 
 function previewReferenceTableHtml(grid) {
@@ -57,23 +59,34 @@ function previewBodyHtml(section) {
   const items = section.items;
 
   if (kind === "plain" || kind === "plain_with_lines" || kind === "two_col") {
+    // A "plain" section with a reference_table and no items (e.g. "circle the matching
+    // letters in the grid above") has already shown its real content via the grid —
+    // nothing else prints below it, so show nothing else here either.
+    if ((!items || !items.length) && section.reference_table) return "";
     const rows = (items || []).map((text, i) => `
       <div style="padding:4px 0; ${kind === "plain_with_lines" ? "border-bottom:1px solid var(--border); margin-bottom:10px;" : ""}">
         ${i + 1}. ${escapePreview(text)}
       </div>`).join("");
-    return `<div>${rows || emptyNote()}</div>`;
+    return `<div>${rows}</div>`;
   }
 
   if (kind === "match") {
+    // Mirrors paper_builder.py's _match_table exactly: a 3-column table (left term /
+    // centered "(    )" bracket / right term), plain "A"/"B" headers, no per-row numbering.
     const left = (items && items.left) || [];
     const right = (items && items.right) || [];
     const n = Math.max(left.length, right.length);
+    if (!n) return "";
     const rows = Array.from({ length: n }, (_, i) => `
       <tr>
-        <td style="padding:4px 10px 4px 0;">${i + 1}. ${escapePreview(left[i] || "")} &nbsp; ( &nbsp; )</td>
-        <td style="padding:4px 0;">${String.fromCharCode(97 + i)}. ${escapePreview(right[i] || "")}</td>
+        <td style="padding:4px 10px 4px 0;">${escapePreview(left[i] || "")}</td>
+        <td style="padding:4px 10px; text-align:center; width:1.5cm;">(&nbsp;&nbsp;&nbsp;&nbsp;)</td>
+        <td style="padding:4px 0 4px 10px;">${escapePreview(right[i] || "")}</td>
       </tr>`).join("");
-    return n ? `<table style="width:100%; font-size:13px; border-collapse:collapse;">${rows}</table>` : emptyNote();
+    return `<table style="width:100%; font-size:13px; border-collapse:collapse;">
+      <tr><td style="font-weight:700;">A</td><td></td><td style="font-weight:700; padding-left:10px;">B</td></tr>
+      ${rows}
+    </table>`;
   }
 
   if (kind === "mcq") {
@@ -86,7 +99,7 @@ function previewBodyHtml(section) {
         <div style="padding-left:16px; font-size:13px; margin-top:2px;">${opts}</div>
       </div>`;
     }).join("");
-    return blocks || emptyNote();
+    return blocks;
   }
 
   if (kind === "named_picture") {
@@ -96,7 +109,7 @@ function previewBodyHtml(section) {
         <span style="font-size:11px; color:var(--text-muted);">${i + 1}.</span>
       </div>`
     ).join("");
-    return `<div style="display:flex; flex-wrap:wrap;">${rows || emptyNote()}</div>`;
+    return `<div style="display:flex; flex-wrap:wrap;">${rows}</div>`;
   }
 
   if (kind === "picture_fill_blank") {
@@ -107,15 +120,22 @@ function previewBodyHtml(section) {
         <span>${escapePreview(it.after || "")}</span>
       </div>`
     ).join("");
-    return rows || emptyNote();
+    return rows;
   }
 
   if (kind === "diagram") {
     return previewDiagramHtml(items || {});
   }
 
-  if (kind === "heading_only") return "";
-  return emptyNote("This question depends on a picture outside the uploaded photos — a placeholder will print instead.");
+  if (kind === "picture_blank") {
+    // Matches paper_builder.py's _picture_blank(): an italic label plus an empty box —
+    // this is real printed content, not an editorial note, so it's shown as such.
+    const label = (items && items[0]) ? `${items[0]}  [ Insert picture here ]` : "[ Insert picture here ]";
+    return `<div style="font-style:italic; font-size:13px;">${escapePreview(label)}</div>
+      <div style="height:60px; border:1px solid var(--border); margin-top:4px;"></div>`;
+  }
+
+  return "";
 }
 
 function previewDiagramHtml(items) {
@@ -145,11 +165,10 @@ function previewDiagramHtml(items) {
         </div>
       </div>`;
   }
-  return emptyNote("Irregular diagram — a cropped photo will be inserted here instead of generated content.");
-}
-
-function emptyNote(msg) {
-  return `<div class="note" style="background:var(--secondary-soft); color:var(--text);">${msg || "No content to transcribe for this section."}</div>`;
+  // assemble.py turns an unrecognized ("irregular") shape into a picture_blank question —
+  // same empty-box-with-label placeholder, not generated diagram content.
+  return `<div style="font-style:italic; font-size:13px;">[ Insert picture here ]</div>
+    <div style="height:60px; border:1px solid var(--border); margin-top:4px;"></div>`;
 }
 
 function escapePreview(s) {
