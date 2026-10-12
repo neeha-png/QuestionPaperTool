@@ -139,28 +139,41 @@ function previewBodyHtml(section) {
 }
 
 function previewDiagramHtml(items) {
+  // Diagram boxes are real printed content (an actual generated image in the real
+  // document — see diagrams.py), not editorial notes, so they use a plain bordered box,
+  // never the amber `.note` annotation style.
+  const box = (text, extra = "") => `<div style="border:1.5px solid var(--text); border-radius:6px; padding:8px 10px; ${extra}">${text}</div>`;
+
   if (items.shape === "radial") {
     const branches = items.branches || [];
+    const b = (t) => box(escapePreview(t || "(blank)"));
     return `
       <div style="display:grid; grid-template-columns:1fr 1fr 1fr; grid-template-rows:1fr 1fr 1fr; gap:6px; max-width:320px; text-align:center; font-size:12px;">
-        <div></div><div class="note" style="padding:8px;">${escapePreview(branches[0] || "")}</div><div></div>
-        <div class="note" style="padding:8px;">${escapePreview(branches[3] || "")}</div>
-        <div style="background:var(--accent-soft); border-radius:var(--radius-sm); padding:8px; font-weight:700;">${escapePreview(items.center_or_root || "")}</div>
-        <div class="note" style="padding:8px;">${escapePreview(branches[1] || "")}</div>
-        <div></div><div class="note" style="padding:8px;">${escapePreview(branches[2] || "")}</div><div></div>
+        <div></div>${b(branches[0])}<div></div>
+        ${b(branches[3])}
+        ${box(`<strong>${escapePreview(items.center_or_root || "")}</strong>`)}
+        ${b(branches[1])}
+        <div></div>${b(branches[2])}<div></div>
       </div>`;
   }
   if (items.shape === "tree") {
+    // Mirrors diagrams.py's draw_tree(): root box on top, a row of category boxes below
+    // it, then — stacked directly under EACH category, not beside its label — a row of
+    // empty blank boxes (one per leaf) for the student to write in.
     const cats = items.categories || [];
     const leaves = Array.isArray(items.leaves_per_category) ? items.leaves_per_category : [];
     return `
       <div style="text-align:center; font-size:12px;">
-        <div style="display:inline-block; background:var(--accent-soft); border-radius:var(--radius-sm); padding:8px 16px; font-weight:700; margin-bottom:10px;">${escapePreview(items.root || "")}</div>
-        <div style="display:flex; justify-content:center; gap:14px; flex-wrap:wrap;">
+        ${box(`<strong>${escapePreview(items.root || "")}</strong>`, "display:inline-block; margin-bottom:10px;")}
+        <div style="display:flex; justify-content:center; gap:20px; flex-wrap:wrap;">
           ${cats.map((c, i) => `
-            <div class="note" style="padding:8px; min-width:90px;">
-              <div style="font-weight:700;">${escapePreview(c || "(student fills in)")}</div>
-              <div style="color:var(--text-muted); margin-top:4px;">${"▢ ".repeat(leaves[i] || 0)}</div>
+            <div style="display:flex; flex-direction:column; align-items:center; gap:8px; min-width:110px;">
+              ${box(c ? escapePreview(c) : `<span style="font-style:italic; color:var(--text-muted);">(student fills in)</span>`, "width:100%; box-sizing:border-box;")}
+              <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center;">
+                ${Array.from({ length: leaves[i] || 0 }).map(() =>
+                  `<div style="width:36px; height:24px; border:1.5px solid var(--text); border-radius:4px;"></div>`
+                ).join("")}
+              </div>
             </div>`).join("")}
         </div>
       </div>`;
