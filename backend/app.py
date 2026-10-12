@@ -16,6 +16,7 @@ public "try before you commit" funnel).
 import json
 import os
 import shutil
+import subprocess
 import uuid
 from contextlib import asynccontextmanager
 
@@ -38,8 +39,27 @@ HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(HERE)
 UPLOADS_DIR = os.path.join(HERE, "uploads")
 GENERATED_DIR = os.path.join(HERE, "generated")
+LOGOS_DIR = os.path.join(HERE, "logos")
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 os.makedirs(GENERATED_DIR, exist_ok=True)
+os.makedirs(LOGOS_DIR, exist_ok=True)
+
+
+def _find_soffice():
+    """Locates a LibreOffice headless binary for PDF conversion. Returns None if it
+    isn't installed -- the PDF download route turns that into a clear 503 instead of
+    crashing, since LibreOffice isn't bundled and isn't guaranteed to be present on
+    every host this ever runs on."""
+    found = shutil.which("soffice") or shutil.which("soffice.exe")
+    if found:
+        return found
+    for candidate in (
+        r"C:\Program Files\LibreOffice\program\soffice.exe",
+        r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return None
 
 
 def _sweep_orphan_files():
@@ -280,8 +300,8 @@ def list_templates():
     conn = db.get_db()
     try:
         rows = conn.execute(
-            "SELECT mp.id, mp.assessment_title, mp.marks_total, s.school_name "
-            "FROM model_papers mp JOIN schools s ON s.id = mp.school_id "
+            "SELECT mp.id, mp.assessment_title, mp.marks_total, s.id as school_id, "
+            "s.school_name, s.logo_path FROM model_papers mp JOIN schools s ON s.id = mp.school_id "
             "ORDER BY s.school_name, mp.name"
         ).fetchall()
     finally:
@@ -289,12 +309,64 @@ def list_templates():
     return [
         {
             "name": str(r["id"]),
+            "school_id": r["school_id"],
             "school_name": r["school_name"],
             "default_assessment_title": r["assessment_title"] or "",
             "default_marks_total": r["marks_total"] or 50,
+            "has_logo": bool(r["logo_path"]),
         }
         for r in rows
     ]
+
+
+@app.get("/api/schools/{school_id}/logo")
+def get_school_logo(school_id: int):
+    """Serves whichever file schools.logo_path currently points to -- works whether
+    that's the pre-migrated templates/ file or a freshly uploaded one under backend/logos/,
+    since both are stored as a path relative to the project root."""
+    conn = db.get_db()
+    try:
+        row = conn.execute("SELECT logo_path FROM schools WHERE id = ?", (school_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None or not row["logo_path"]:
+        raise HTTPException(status_code=404, detail="No logo set for this school yet.")
+    abs_path = os.path.join(ROOT, row["logo_path"])
+    if not os.path.exists(abs_path):
+        raise HTTPException(status_code=404, detail="Logo file is missing on disk.")
+    return FileResponse(abs_path)
+
+
+@app.post("/api/schools/{school_id}/logo")
+async def upload_school_logo(school_id: int, request: Request, file: UploadFile = File(...)):
+    """Confirmed in the Review screen's "School logo" card: whichever logo is uploaded
+    here is saved as that school's logo and reused automatically on every future paper --
+    not re-asked each time. Requires login (same loose trust model as the rest of the
+    school-sharing design: any signed-in teacher at a school can set its logo)."""
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg"):
+        raise HTTPException(status_code=400, detail="Logo must be a PNG or JPEG image.")
+
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to set a school's logo.")
+        school = conn.execute("SELECT id FROM schools WHERE id = ?", (school_id,)).fetchone()
+        if school is None:
+            raise HTTPException(status_code=404, detail="Unknown school.")
+
+        fname = f"{school_id}_{uuid.uuid4().hex[:8]}{ext}"
+        dest = os.path.join(LOGOS_DIR, fname)
+        with open(dest, "wb") as out:
+            shutil.copyfileobj(file.file, out)
+        rel_path = os.path.join("backend", "logos", fname)
+
+        conn.execute("UPDATE schools SET logo_path = ? WHERE id = ?", (rel_path, school_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
 
 
 @app.post("/api/upload")
@@ -418,7 +490,8 @@ async def generate(
 
 @app.get("/api/download/{filename}")
 def download(filename: str, request: Request):
-    paper_id = filename[:-5] if filename.endswith(".docx") else filename
+    fmt = "pdf" if filename.endswith(".pdf") else "docx"
+    paper_id = filename[:-4] if fmt == "pdf" else filename[:-5] if filename.endswith(".docx") else filename
 
     conn = db.get_db()
     try:
@@ -436,14 +509,38 @@ def download(filename: str, request: Request):
     if paper_row is None or paper_row["created_by_user_id"] != current_user["id"]:
         raise HTTPException(status_code=404, detail="File not found")
 
-    path = paper_row["generated_docx_path"] or os.path.join(GENERATED_DIR, filename)
-    if not os.path.exists(path):
+    docx_path = paper_row["generated_docx_path"] or os.path.join(GENERATED_DIR, f"{paper_id}.docx")
+    if not os.path.exists(docx_path):
         raise HTTPException(status_code=404, detail="File not found")
-    return FileResponse(
-        path,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename="question_paper.docx",
-    )
+
+    if fmt == "docx":
+        return FileResponse(
+            docx_path,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            filename="question_paper.docx",
+        )
+
+    # fmt == "pdf" — convert on first request, then reuse the cached file.
+    pdf_path = os.path.join(GENERATED_DIR, f"{paper_id}.pdf")
+    if not os.path.exists(pdf_path):
+        soffice = _find_soffice()
+        if soffice is None:
+            raise HTTPException(
+                status_code=503,
+                detail="PDF export isn't set up on this server yet (LibreOffice isn't installed). "
+                       "Use the .docx download instead for now.",
+            )
+        try:
+            subprocess.run(
+                [soffice, "--headless", "--convert-to", "pdf", "--outdir", GENERATED_DIR, docx_path],
+                check=True, timeout=60, capture_output=True,
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            raise HTTPException(status_code=500, detail="PDF conversion failed. Try the .docx download instead.")
+        if not os.path.exists(pdf_path):
+            raise HTTPException(status_code=500, detail="PDF conversion failed. Try the .docx download instead.")
+
+    return FileResponse(pdf_path, media_type="application/pdf", filename="question_paper.pdf")
 
 
 app.mount("/icon-assets", StaticFiles(directory=os.path.join(HERE, "icons")), name="icon-assets")

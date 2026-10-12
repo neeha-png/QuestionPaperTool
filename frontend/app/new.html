@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New paper — PaperCraft</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Karla:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: var(--radius-md); padding: 1.4rem 1rem;
+    text-align: center; color: var(--text-muted); cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hover); }
+  .link-btn { background: none; border: none; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; margin: 0; font-size: inherit; font-family: inherit; }
+  #photo-list { list-style: none; padding: 0; margin: 0.6rem 0 0; display: flex; flex-direction: column; gap: 6px; }
+  #photo-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; background: #fff; }
+  #photo-list button { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0.3rem; margin: 0; }
+  .step { display: none; }
+  .step.active { display: flex; flex-direction: column; gap: 20px; }
+  .section-flag { display: flex; gap: 10px; align-items: flex-start; }
+  .missing-list { font-size: 13px; color: #7A5A12; }
+</style>
+</head>
+<body>
+
+<div class="topnav">
+  <div class="topnav-left">
+    <a href="/" class="topnav-brand">
+      <div class="topnav-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 3h12l4 4v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </div>
+      <span class="topnav-name">PaperCraft</span>
+    </a>
+    <div class="topnav-links">
+      <a href="/app/papers.html">My Papers</a>
+      <a href="/app/new.html" class="active">New Paper</a>
+    </div>
+  </div>
+  <div class="topnav-user" id="nav-user"></div>
+</div>
+
+<div class="page">
+
+<section id="step-upload" class="step active">
+  <div class="steps">
+    <span class="step-current">① Upload</span>
+    <div class="step-bar"></div>
+    <span class="step-todo">Review</span>
+    <div class="step-bar"></div>
+    <span class="step-todo">Preview</span>
+    <div class="step-bar"></div>
+    <span class="step-todo">Download</span>
+  </div>
+
+  <div>
+    <h1 style="font-size:26px;">Upload a paper</h1>
+    <p style="margin:6px 0 0; color:var(--text-muted); font-size:14px;">
+      Upload photos of the handwritten paper and pick a template — no account needed yet.
+    </p>
+  </div>
+
+  <div class="card">
+    <div>
+      <label>Photos (in reading order)</label>
+      <div id="dropzone" class="dropzone">
+        <p style="margin:0;">Drag photos here, or <button type="button" id="btn-choose" class="link-btn">choose files</button></p>
+        <input type="file" id="photos" multiple accept="image/*" hidden>
+      </div>
+      <ul id="photo-list"></ul>
+    </div>
+    <div>
+      <label>Template</label>
+      <select id="template"></select>
+    </div>
+    <div id="upload-error" style="display:none;" class="error-note"></div>
+    <div id="status" style="font-size:13px; color:var(--text-muted);"></div>
+    <button id="btn-upload" class="btn-primary">Upload &amp; Read</button>
+  </div>
+</section>
+
+<section id="step-review" class="step">
+  <div class="steps">
+    <span class="step-done">✓ Upload</span>
+    <div class="step-bar done"></div>
+    <span class="step-current">② Review</span>
+    <div class="step-bar"></div>
+    <span class="step-todo">Preview</span>
+    <div class="step-bar"></div>
+    <span class="step-todo">Download</span>
+  </div>
+
+  <h1 style="font-size:26px;">Review &amp; edit</h1>
+  <p style="margin:-14px 0 0; color:var(--text-muted); font-size:14px;">
+    Check anything flagged below, then fill in the header details and continue to preview.
+  </p>
+
+  <div class="card logo-card" id="logo-card">
+    <div class="logo-preview empty" id="logo-preview">NO<br>LOGO</div>
+    <div style="flex:1;">
+      <div style="font-weight:700; font-family:'Baloo 2',sans-serif; font-size:15px;">School logo</div>
+      <p id="logo-hint" style="margin:4px 0 10px; font-size:13px; color:var(--text-muted);">
+        Checking for this school's logo…
+      </p>
+      <input type="file" id="logo-file" accept="image/png,image/jpeg" hidden>
+      <button type="button" id="btn-logo-upload" class="btn-ghost" style="display:none;">Upload a logo</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:700; font-family:'Baloo 2',sans-serif; font-size:16px;">Header details</div>
+    <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px;">
+      <div><label>Class</label><input type="text" id="class_name"></div>
+      <div><label>Subject</label><input type="text" id="subject"></div>
+      <div><label>Assessment title</label><input type="text" id="assessment_title"></div>
+      <div><label>Marks total</label><input type="number" id="marks_total"></div>
+    </div>
+  </div>
+
+  <div id="sections"></div>
+
+  <div style="display:flex; justify-content:flex-end;">
+    <button id="btn-to-preview" class="btn-primary">Continue to Preview</button>
+  </div>
+</section>
+
+<section id="step-preview" class="step">
+  <div class="steps">
+    <span class="step-done">✓ Upload</span>
+    <div class="step-bar done"></div>
+    <span class="step-done">✓ Review</span>
+    <div class="step-bar done"></div>
+    <span class="step-current">③ Preview</span>
+    <div class="step-bar"></div>
+    <span class="step-todo">Download</span>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; align-items:baseline;">
+    <h1 style="font-size:26px;">Preview</h1>
+    <button type="button" id="btn-back-to-review" class="link-btn">&larr; Back to review</button>
+  </div>
+  <p style="margin:-14px 0 0; color:var(--text-muted); font-size:14px;">
+    A rough approximation of how the printed document will look — not pixel-perfect, just enough to sanity-check before generating.
+  </p>
+
+  <div id="preview-doc"></div>
+
+  <div id="generate-error" style="display:none;" class="error-note"></div>
+  <div id="signin-prompt" style="display:none;" class="card" style="background:var(--accent-soft);">
+    <div style="font-size:14px;">Sign in to generate and download this document — your review stays right here, nothing is lost.</div>
+    <div style="display:flex; gap:10px;">
+      <a href="/login.html" target="_blank" class="btn-primary">Sign in</a>
+      <a href="/signup.html" target="_blank" class="btn-ghost">Sign up</a>
+      <button type="button" id="btn-retry" class="btn-ghost">I've signed in — try again</button>
+    </div>
+  </div>
+
+  <div style="display:flex; justify-content:flex-end;">
+    <button id="btn-generate" class="btn-primary">Looks good — Generate</button>
+  </div>
+</section>
+
+<section id="step-download" class="step">
+  <div class="steps">
+    <span class="step-done">✓ Upload</span>
+    <div class="step-bar done"></div>
+    <span class="step-done">✓ Review</span>
+    <div class="step-bar done"></div>
+    <span class="step-done">✓ Preview</span>
+    <div class="step-bar done"></div>
+    <span class="step-current">④ Download</span>
+  </div>
+
+  <h1 style="font-size:26px;">Your paper is ready</h1>
+
+  <div class="card" style="align-items:center; text-align:center;">
+    <div style="font-size:40px;">🎉</div>
+    <div style="display:flex; gap:12px;">
+      <a id="download-docx" class="btn-primary" href="#">Download as .docx</a>
+      <a id="download-pdf" class="btn-ghost" href="#">Download as PDF</a>
+    </div>
+    <div id="pdf-error" style="display:none;" class="error-note"></div>
+    <div id="missing-icons" style="width:100%; text-align:left;"></div>
+  </div>
+
+  <div style="text-align:center;">
+    <a href="/app/new.html" class="link-btn">Make another paper</a>
+  </div>
+</section>
+
+</div>
+
+<script src="/shared/api.js"></script>
+<script src="/shared/review_editor.js"></script>
+<script src="/shared/preview.js"></script>
+<script>
+let sessionId = null;
+let extraction = null;
+let selectedFiles = [];
+let templatesData = [];
+let sectionModes = []; // per-section "structured" | "raw", parallel to extraction.sections
+let currentSchoolId = null;
+
+(async () => { renderNavUser(await currentUser()); })();
+
+async function loadTemplates() {
+  const { data } = await apiGet("/api/templates");
+  templatesData = data || [];
+  const sel = document.getElementById("template");
+  sel.innerHTML = templatesData.map(t => `<option value="${t.name}">${t.school_name}</option>`).join("");
+}
+loadTemplates();
+
+function activeStep(id) {
+  document.querySelectorAll(".step").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("photos");
+const photoList = document.getElementById("photo-list");
+
+document.getElementById("btn-choose").addEventListener("click", (e) => { e.stopPropagation(); fileInput.click(); });
+dropzone.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => { addFiles(fileInput.files); fileInput.value = ""; });
+["dragenter", "dragover"].forEach(evt => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add("dragover"); }));
+["dragleave", "drop"].forEach(evt => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); }));
+dropzone.addEventListener("drop", (e) => { addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith("image/"))); });
+
+function addFiles(fileList) { for (const f of fileList) selectedFiles.push(f); renderPhotoList(); }
+function removeFile(idx) { selectedFiles.splice(idx, 1); renderPhotoList(); }
+function renderPhotoList() {
+  photoList.innerHTML = selectedFiles.map((f, i) =>
+    `<li>${i + 1}. ${f.name} <button type="button" data-idx="${i}" title="Remove">&times;</button></li>`
+  ).join("");
+  photoList.querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => removeFile(parseInt(btn.dataset.idx, 10))));
+}
+
+document.getElementById("btn-upload").addEventListener("click", async () => {
+  if (!selectedFiles.length) { alert("Choose at least one photo."); return; }
+  const status = document.getElementById("status");
+  const errorEl = document.getElementById("upload-error");
+  errorEl.style.display = "none";
+  status.textContent = "Reading photos… this can take a moment.";
+
+  const fd = new FormData();
+  fd.append("template_name", document.getElementById("template").value);
+  for (const f of selectedFiles) fd.append("files", f);
+
+  const { ok, data } = await apiPostForm("/api/upload", fd);
+  if (!ok) {
+    status.textContent = "";
+    errorEl.textContent = apiErrorMessage(data);
+    errorEl.style.display = "block";
+    return;
+  }
+  sessionId = data.session_id;
+  extraction = data.extraction;
+  sectionModes = extraction.sections.map(() => "structured");
+  status.textContent = "";
+  showReview();
+});
+
+function currentTemplate() {
+  return templatesData.find(t => t.name === document.getElementById("template").value) || {};
+}
+
+function showReview() {
+  const tpl = currentTemplate();
+  document.getElementById("class_name").value = extraction.class_name || "";
+  document.getElementById("subject").value = extraction.subject || "";
+  document.getElementById("assessment_title").value = tpl.default_assessment_title || "";
+  document.getElementById("marks_total").value = tpl.default_marks_total || 50;
+
+  renderSections(document.getElementById("sections"), extraction, sectionModes);
+  loadLogoCard(tpl.school_id);
+
+  activeStep("step-review");
+}
+
+// --- School logo card ---
+
+async function loadLogoCard(schoolId) {
+  currentSchoolId = schoolId;
+  const preview = document.getElementById("logo-preview");
+  const hint = document.getElementById("logo-hint");
+  const uploadBtn = document.getElementById("btn-logo-upload");
+  if (!schoolId) { hint.textContent = "Pick a template first."; return; }
+
+  const { ok } = await apiGet(`/api/schools/${schoolId}/logo`);
+  if (ok) {
+    preview.className = "logo-preview";
+    preview.innerHTML = `<img src="/api/schools/${schoolId}/logo?t=${Date.now()}" alt="">`;
+    hint.textContent = "This logo is already on file for this school and will be used automatically.";
+    uploadBtn.textContent = "Change logo";
+  } else {
+    preview.className = "logo-preview empty";
+    preview.innerHTML = "NO<br>LOGO";
+    hint.textContent = "This school doesn't have a logo yet — add one and it'll be reused on every future paper.";
+    uploadBtn.textContent = "Upload a logo";
+  }
+  uploadBtn.style.display = "inline-flex";
+}
+
+document.getElementById("btn-logo-upload").addEventListener("click", () => document.getElementById("logo-file").click());
+document.getElementById("logo-file").addEventListener("change", async () => {
+  const file = document.getElementById("logo-file").files[0];
+  document.getElementById("logo-file").value = "";
+  if (!file || !currentSchoolId) return;
+  const user = await currentUser();
+  if (!user) { alert("Sign in first to set this school's logo."); return; }
+  const fd = new FormData();
+  fd.append("file", file);
+  const { ok, data } = await apiPostForm(`/api/schools/${currentSchoolId}/logo`, fd);
+  if (!ok) { alert(apiErrorMessage(data)); return; }
+  loadLogoCard(currentSchoolId);
+});
+
+// --- Preview step ---
+
+document.getElementById("btn-to-preview").addEventListener("click", () => {
+  commitAnyRawSections();
+  const header = {
+    school_name: currentTemplate().school_name,
+    logo_url: currentSchoolId ? `/api/schools/${currentSchoolId}/logo?t=${Date.now()}` : null,
+    assessment_title: document.getElementById("assessment_title").value,
+    class_name: document.getElementById("class_name").value,
+    subject: document.getElementById("subject").value,
+    marks_total: document.getElementById("marks_total").value,
+  };
+  renderPreviewDoc(document.getElementById("preview-doc"), extraction, header);
+  activeStep("step-preview");
+});
+document.getElementById("btn-back-to-review").addEventListener("click", () => activeStep("step-review"));
+
+function commitAnyRawSections() {
+  // Any section still showing its raw-JSON escape hatch hasn't committed that text back
+  // into `extraction` yet (that only happens on "Back to structured view") — do it now
+  // so Preview/Generate always reflect what's actually on screen.
+  const rawTextareas = document.querySelectorAll("#sections [data-raw-json]");
+  let rawIdx = 0;
+  for (let i = 0; i < sectionModes.length; i++) {
+    if (sectionModes[i] !== "raw") continue;
+    const ta = rawTextareas[rawIdx++];
+    try { extraction.sections[i].items = JSON.parse(ta.value); }
+    catch (e) { alert(`Section ${extraction.sections[i].roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`); throw e; }
+  }
+}
+
+// --- Generate + Download steps ---
+
+async function doGenerate() {
+  const fd = new FormData();
+  fd.append("session_id", sessionId);
+  fd.append("template_name", document.getElementById("template").value);
+  fd.append("class_name", document.getElementById("class_name").value);
+  fd.append("subject", document.getElementById("subject").value);
+  fd.append("assessment_title", document.getElementById("assessment_title").value);
+  fd.append("marks_total", document.getElementById("marks_total").value);
+  fd.append("edited_extraction", JSON.stringify(extraction));
+
+  const errorEl = document.getElementById("generate-error");
+  const signinEl = document.getElementById("signin-prompt");
+  const genBtn = document.getElementById("btn-generate");
+  errorEl.style.display = "none";
+  signinEl.style.display = "none";
+  genBtn.disabled = true;
+  genBtn.textContent = "Generating…";
+
+  const { ok, status, data } = await apiPostForm("/api/generate", fd);
+  genBtn.disabled = false;
+  genBtn.textContent = "Looks good — Generate";
+
+  if (!ok && status === 401) {
+    signinEl.style.display = "flex";
+    return;
+  }
+  if (!ok) {
+    errorEl.textContent = apiErrorMessage(data);
+    errorEl.style.display = "block";
+    return;
+  }
+
+  const docxUrl = data.download_url;
+  const pdfUrl = docxUrl.replace(/\.docx$/, ".pdf");
+  document.getElementById("download-docx").href = docxUrl;
+  document.getElementById("download-pdf").href = pdfUrl;
+  document.getElementById("pdf-error").style.display = "none";
+
+  const missingEl = document.getElementById("missing-icons");
+  missingEl.innerHTML = data.missing_icons.length
+    ? `<div class="missing-list" style="margin-top:12px;"><strong>No icon yet for:</strong><ul>` +
+      data.missing_icons.map(m => `<li>${m.section}: "${m.term}" — left as a blank placeholder</li>`).join("") +
+      `</ul></div>`
+    : "";
+
+  activeStep("step-download");
+}
+
+document.getElementById("download-pdf").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const url = document.getElementById("download-pdf").getAttribute("href");
+  const errEl = document.getElementById("pdf-error");
+  errEl.style.display = "none";
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    errEl.textContent = (body && body.detail) || "Couldn't generate a PDF right now.";
+    errEl.style.display = "block";
+    return;
+  }
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "question_paper.pdf";
+  a.click();
+});
+
+document.getElementById("btn-generate").addEventListener("click", doGenerate);
+document.getElementById("btn-retry").addEventListener("click", doGenerate);
+</script>
+
+</body>
+</html>

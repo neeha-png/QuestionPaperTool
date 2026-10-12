@@ -19,3 +19,11 @@ backend/db_backups/
 # Scratch copy used only for publishing the UI mockup artifact — canonical
 # source lives in the Claude session scratchpad, not in this repo
 backend/_mockup/
+
+# Throwaway output files written by the test_*.py scripts each run
+backend/_test_*.docx
+backend/_test_*.png
+
+# School logos uploaded through the app at runtime (the pre-migrated templates/ logo
+# stays tracked; these are real-user uploads, not source)
+backend/logos/

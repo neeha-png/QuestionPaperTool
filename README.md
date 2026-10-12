@@ -86,18 +86,27 @@ anything in `app.py`, `auth.py`, or `db.py`.
 - `backend/migrate_v1_to_v2.py` — one-time script that seeds the database from the old
   `templates/*.json` + `icons/manifest.json` files. Run once after a fresh clone.
 - `backend/app.py` — the FastAPI server tying it together (upload → review → generate →
-  download) plus `/api/auth/*`, `/api/papers`, `/api/icons/lookup`. Guests can
-  upload/review; generating and downloading require a real account (see "Auth" below).
-- `frontend/index.html` — upload + review in one page. Review uses a real structured,
+  download) plus `/api/auth/*`, `/api/papers`, `/api/icons/lookup`, `/api/schools/{id}/logo`.
+  Guests can upload/review; generating and downloading require a real account (see "Auth"
+  below).
+- `frontend/index.html` — the public landing page (marketing copy + "Start a new paper").
+  Not part of the upload flow itself.
+- `frontend/app/new.html` — the actual 4-step flow: Upload → Review & Edit → Preview →
+  Download, all on one page (plain JS, no router). Review uses a real structured,
   per-question-kind editor (`frontend/shared/review_editor.js`) — not raw JSON — with a
   collapsed "Edit raw JSON" escape hatch per section for anything the structured forms
-  don't cover.
+  don't cover, plus a "School logo" card that reads/writes `schools.logo_path`. Preview
+  (`frontend/shared/preview.js`) is a read-only HTML approximation of the printed
+  document — not pixel-perfect, just enough to sanity-check before spending a Gemini call
+  on Generate. Download offers both .docx (always works) and PDF (needs LibreOffice on
+  the server — see "Known limitations").
 - `frontend/login.html` / `frontend/signup.html` — real auth pages.
 - `frontend/app/papers.html` — the signed-in "My Papers" list.
 - `frontend/shared/` — `style.css` (the warm/friendly design system), `api.js` (fetch
   helpers + shared nav), `review_editor.js` (the structured review editor, plain JS, no
   framework — each section re-renders itself on add/remove; text edits mutate the
-  underlying data directly so inputs never lose focus mid-keystroke).
+  underlying data directly so inputs never lose focus mid-keystroke), `preview.js` (the
+  read-only Preview-step renderer).
 - `templates/johnson_kids_school.json` — the original school config, now only read once
   by `migrate_v1_to_v2.py`; the live source of truth is the database afterward.
 
@@ -114,12 +123,18 @@ leaves a labeled blank placeholder instead of guessing. To add the real icon:
 ## Known limitations
 
 - Local only — no deployment/hosting set up yet.
-- No login page yet — auth is API-only until Phase 2a builds real pages.
-- A school created via `POST /api/auth/signup` (mode="create") has no logo yet (the
-  "upload a logo during review" flow is designed but not built) — generating a document
-  for a brand-new logo-less school will fail. Join the pre-migrated Johnson Kids School
-  (which has a real logo) to test generation end-to-end until that's wired up.
+- A school created via `POST /api/auth/signup` (mode="create") has no logo until a
+  teacher adds one via the "School logo" card in Review & Edit (`frontend/app/new.html`)
+  — generating a document before that will fail. The pre-migrated Johnson Kids School
+  already has a real logo, so it works out of the box.
 - Diagrams only render automatically if they're a radial (exactly 4 branches) or tree
   shape; anything more irregular needs a cropped photo instead (flagged, not guessed).
-- No Preview screen yet (see the plan's task #9) — Generate goes straight to a download
-  link, no "see exactly how it'll look first" step.
+- PDF download requires LibreOffice (`soffice`) installed and on PATH on whatever
+  machine runs the server — not bundled with this repo, and not installed on this dev
+  machine as of this writing. Without it, the "Download as PDF" button fails with a
+  clear in-app error and `.docx` still works normally. Chosen over a Word/COM-based
+  converter specifically because it's the only option portable to a real (likely Linux)
+  cloud host later — see the plan's hosting notes.
+- No server-side rate limiting / daily-quota enforcement yet (plan task #5) — fine for
+  local/trusted use, but a real gap before any public hosting, since every generate call
+  is a metered Gemini API request.

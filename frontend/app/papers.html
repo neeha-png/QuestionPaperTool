@@ -29,7 +29,7 @@
     </a>
     <div class="topnav-links">
       <a href="/app/papers.html" class="active">My Papers</a>
-      <a href="/">New Paper</a>
+      <a href="/app/new.html">New Paper</a>
     </div>
   </div>
   <div class="topnav-user" id="nav-user"></div>
@@ -38,7 +38,7 @@
 <div class="page">
   <div style="display:flex; justify-content:space-between; align-items:center;">
     <h1 style="font-size:26px;">My papers</h1>
-    <a href="/" class="btn-primary">+ New paper</a>
+    <a href="/app/new.html" class="btn-primary">+ New paper</a>
   </div>
 
   <div id="list"></div>
@@ -74,7 +74,7 @@ async function load() {
     list.innerHTML = `
       <div class="empty-state">
         <p style="margin:0 0 12px;">No papers yet — your generated papers will show up here.</p>
-        <a href="/" class="btn-primary">Upload your first paper</a>
+        <a href="/app/new.html" class="btn-primary">Upload your first paper</a>
       </div>`;
     return;
   }
@@ -89,7 +89,8 @@ async function load() {
       </div>
       <span class="status-badge ${p.status}">${p.status}</span>
       ${p.download_url
-        ? `<a href="${p.download_url}" class="btn-ghost">Download</a>`
+        ? `<a href="${p.download_url}" class="btn-ghost">.docx</a>
+           <a href="${p.download_url.replace(/\.docx$/, '.pdf')}" class="btn-ghost">PDF</a>`
         : `<span style="font-size:12px; color:var(--text-muted);">Not generated yet</span>`}
     </div>
   `).join("");
