@@ -145,12 +145,36 @@
   <div id="preview-doc"></div>
 
   <div id="generate-error" style="display:none;" class="error-note"></div>
-  <div id="signin-prompt" style="display:none;" class="card" style="background:var(--accent-soft);">
-    <div style="font-size:14px;">Sign in to generate and download this document — your review stays right here, nothing is lost.</div>
-    <div style="display:flex; gap:10px;">
-      <a href="/login.html" target="_blank" class="btn-primary">Sign in</a>
-      <a href="/signup.html" target="_blank" class="btn-ghost">Sign up</a>
-      <button type="button" id="btn-retry" class="btn-ghost">I've signed in — try again</button>
+
+  <div id="signin-prompt" style="display:none;" class="card">
+    <div style="font-weight:700; font-family:'Baloo 2',sans-serif; font-size:15px;">Sign in to generate and download</div>
+    <p style="margin:0; font-size:13px; color:var(--text-muted);">Your review stays right here on this page — nothing is lost.</p>
+
+    <div id="signin-mode">
+      <div style="display:grid; gap:12px;">
+        <div><label>Email</label><input type="email" id="si_email" autocomplete="email"></div>
+        <div><label>Password</label><input type="password" id="si_password" autocomplete="current-password"></div>
+      </div>
+      <div id="si_error" style="display:none; margin-top:10px;" class="error-note"></div>
+      <div style="display:flex; gap:14px; align-items:center; margin-top:12px;">
+        <button type="button" id="btn-inline-signin" class="btn-primary">Sign in</button>
+        <button type="button" id="btn-switch-signup" class="link-btn">New here? Sign up instead</button>
+      </div>
+    </div>
+
+    <div id="signup-mode" style="display:none;">
+      <div style="display:grid; gap:12px;">
+        <div><label>School</label><select id="su_school"><option value="">Loading schools…</option></select></div>
+        <div id="su_school_other_wrap" style="display:none;"><label>School name</label><input type="text" id="su_school_name"></div>
+        <div><label>Your name</label><input type="text" id="su_name" autocomplete="name"></div>
+        <div><label>Email</label><input type="email" id="su_email" autocomplete="email"></div>
+        <div><label>Password</label><input type="password" id="su_password" autocomplete="new-password" minlength="8"></div>
+      </div>
+      <div id="su_error" style="display:none; margin-top:10px;" class="error-note"></div>
+      <div style="display:flex; gap:14px; align-items:center; margin-top:12px;">
+        <button type="button" id="btn-inline-signup" class="btn-primary">Create account</button>
+        <button type="button" id="btn-switch-signin" class="link-btn">Already have an account? Sign in</button>
+      </div>
     </div>
   </div>
 
@@ -387,6 +411,8 @@ async function doGenerate() {
 
   if (!ok && status === 401) {
     signinEl.style.display = "flex";
+    document.getElementById("signin-mode").style.display = "block";
+    document.getElementById("signup-mode").style.display = "none";
     return;
   }
   if (!ok) {
@@ -431,7 +457,76 @@ document.getElementById("download-pdf").addEventListener("click", async (e) => {
 });
 
 document.getElementById("btn-generate").addEventListener("click", doGenerate);
-document.getElementById("btn-retry").addEventListener("click", doGenerate);
+
+// --- Inline sign-in / sign-up (no new tab, no navigation — the whole point is that
+// `extraction`/`sessionId` never leave this page's JS memory while the teacher signs in) ---
+
+let signupSchoolsLoaded = false;
+
+document.getElementById("btn-switch-signup").addEventListener("click", async () => {
+  document.getElementById("signin-mode").style.display = "none";
+  document.getElementById("signup-mode").style.display = "block";
+  if (!signupSchoolsLoaded) {
+    signupSchoolsLoaded = true;
+    const { ok, data } = await apiGet("/api/schools");
+    const schools = ok ? data : [];
+    document.getElementById("su_school").innerHTML =
+      schools.map(s => `<option value="${s.id}">${s.school_name}</option>`).join("") +
+      `<option value="other">Other — not listed</option>`;
+  }
+});
+
+document.getElementById("btn-switch-signin").addEventListener("click", () => {
+  document.getElementById("signup-mode").style.display = "none";
+  document.getElementById("signin-mode").style.display = "block";
+});
+
+document.getElementById("su_school").addEventListener("change", (e) => {
+  document.getElementById("su_school_other_wrap").style.display = e.target.value === "other" ? "block" : "none";
+});
+
+document.getElementById("btn-inline-signin").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-inline-signin");
+  const errEl = document.getElementById("si_error");
+  errEl.style.display = "none";
+  btn.disabled = true;
+  const { ok, data } = await apiSend("POST", "/api/auth/login", {
+    email: document.getElementById("si_email").value.trim(),
+    password: document.getElementById("si_password").value,
+  });
+  btn.disabled = false;
+  if (!ok) { errEl.textContent = apiErrorMessage(data); errEl.style.display = "block"; return; }
+  document.getElementById("signin-prompt").style.display = "none";
+  renderNavUser(await currentUser());
+  doGenerate();
+});
+
+document.getElementById("btn-inline-signup").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-inline-signup");
+  const errEl = document.getElementById("su_error");
+  errEl.style.display = "none";
+  const schoolSel = document.getElementById("su_school");
+  const isOther = schoolSel.value === "other";
+  const body = {
+    mode: isOther ? "create" : "join",
+    email: document.getElementById("su_email").value.trim(),
+    password: document.getElementById("su_password").value,
+    display_name: document.getElementById("su_name").value.trim(),
+  };
+  if (isOther) {
+    body.school_name = document.getElementById("su_school_name").value.trim();
+  } else {
+    if (!schoolSel.value) { errEl.textContent = "Pick a school first."; errEl.style.display = "block"; return; }
+    body.school_id = parseInt(schoolSel.value, 10);
+  }
+  btn.disabled = true;
+  const { ok, data } = await apiSend("POST", "/api/auth/signup", body);
+  btn.disabled = false;
+  if (!ok) { errEl.textContent = apiErrorMessage(data); errEl.style.display = "block"; return; }
+  document.getElementById("signin-prompt").style.display = "none";
+  renderNavUser(await currentUser());
+  doGenerate();
+});
 </script>
 
 </body>
