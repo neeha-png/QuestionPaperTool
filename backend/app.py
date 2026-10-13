@@ -371,6 +371,60 @@ async def upload_school_logo(school_id: int, request: Request, file: UploadFile 
     return {"ok": True}
 
 
+class ModelPaperRequest(BaseModel):
+    name: str
+    assessment_title: str = ""
+    marks_total: int = 50
+    numbering_style: str = "roman"  # "roman" | "arabic" | "none"
+    pattern: str = "classroom"      # "classroom" | "board"
+
+
+@app.post("/api/model_papers")
+def create_model_paper(body: ModelPaperRequest, request: Request):
+    """Lets a signed-in teacher add a model paper for their own school -- the confirmed
+    "schools can add further custom model papers on top of the 3 presets" design. Board
+    Model's distinct rendering knobs aren't wired through extraction/assemble/paper_builder
+    yet (see the plan), so a pattern='board' paper here gets the same seeded defaults
+    (letter/continuous/per_question) as the Board Model preset, but renders identically to
+    'classroom' until that work lands -- same caveat as the preset itself."""
+    if not body.name.strip():
+        raise HTTPException(status_code=400, detail="Give this model paper a name.")
+    if body.pattern not in ("classroom", "board"):
+        raise HTTPException(status_code=400, detail="pattern must be 'classroom' or 'board'.")
+    if body.numbering_style not in ("roman", "arabic", "none"):
+        raise HTTPException(status_code=400, detail="numbering_style must be 'roman', 'arabic', or 'none'.")
+
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to add a model paper.")
+
+        existing = conn.execute(
+            "SELECT id FROM model_papers WHERE school_id = ? AND name = ?",
+            (current_user["school_id"], body.name.strip()),
+        ).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="A model paper with that name already exists for your school.")
+
+        label_style, scope, granularity = (
+            ("letter", "continuous", "per_question") if body.pattern == "board" else (None, None, None)
+        )
+        cur = conn.execute(
+            "INSERT INTO model_papers (school_id, name, assessment_title, marks_total, "
+            "numbering_style, pattern, section_label_style, numbering_scope, marks_granularity, "
+            "is_default, created_by) VALUES (?,?,?,?,?,?,?,?,?,0,?)",
+            (current_user["school_id"], body.name.strip(), body.assessment_title.strip(),
+             body.marks_total, body.numbering_style, body.pattern, label_style, scope, granularity,
+             current_user["id"]),
+        )
+        conn.commit()
+        new_id = cur.lastrowid
+    finally:
+        conn.close()
+    return {"id": new_id}
+
+
 @app.post("/api/upload")
 async def upload(request: Request, template_name: str = Form(...), files: list[UploadFile] = File(...)):
     if not os.environ.get("GEMINI_API_KEY"):

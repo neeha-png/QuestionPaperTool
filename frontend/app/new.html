@@ -36,6 +36,7 @@
     <div class="topnav-links">
       <a href="/app/papers.html">My Papers</a>
       <a href="/app/new.html" class="active">New Paper</a>
+      <a href="/app/account.html">Account</a>
     </div>
   </div>
   <div class="topnav-user" id="nav-user"></div>
@@ -73,6 +74,9 @@
     <div>
       <label>Template</label>
       <select id="template"></select>
+      <p style="margin:6px 0 0; font-size:12px; color:var(--text-muted);">
+        Don't see the right pattern for your school? <a href="/app/account.html">Add a model paper</a>.
+      </p>
     </div>
     <div id="upload-error" style="display:none;" class="error-note"></div>
     <div id="status" style="font-size:13px; color:var(--text-muted);"></div>
@@ -236,10 +240,11 @@ async function loadTemplates() {
     if (!bySchool.has(t.school_name)) bySchool.set(t.school_name, []);
     bySchool.get(t.school_name).push(t);
   }
-  sel.innerHTML = [...bySchool.entries()].map(([schoolName, tpls]) => `
-    <optgroup label="${schoolName}">
-      ${tpls.map(t => `<option value="${t.id}">${t.model_paper_name}</option>`).join("")}
-    </optgroup>`).join("");
+  sel.innerHTML = `<option value="" disabled selected>Select a template…</option>` +
+    [...bySchool.entries()].map(([schoolName, tpls]) => `
+      <optgroup label="${schoolName}">
+        ${tpls.map(t => `<option value="${t.id}">${t.model_paper_name}</option>`).join("")}
+      </optgroup>`).join("");
 }
 loadTemplates();
 
@@ -270,6 +275,7 @@ function renderPhotoList() {
 
 document.getElementById("btn-upload").addEventListener("click", async () => {
   if (!selectedFiles.length) { alert("Choose at least one photo."); return; }
+  if (!document.getElementById("template").value) { alert("Pick a template first."); return; }
   const status = document.getElementById("status");
   const errorEl = document.getElementById("upload-error");
   errorEl.style.display = "none";
