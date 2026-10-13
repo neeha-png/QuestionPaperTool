@@ -410,8 +410,14 @@ async def analyze_model_paper(request: Request, files: list[UploadFile] = File(.
 
     try:
         return extract_pattern(file_data)
-    except (json.JSONDecodeError, KeyError) as e:
-        raise HTTPException(status_code=502, detail=f"Couldn't read a clear format from that file: {e}")
+    except Exception as e:
+        # Broad on purpose: a Gemini API error, a malformed response, or anything else
+        # here should still come back as a clean JSON error the frontend can show --
+        # letting it propagate as a raw 500 (Starlette's default error page is plain
+        # text, not JSON) is exactly what produced the unhelpful "Something went wrong"
+        # a real multi-photo upload just hit. Logged server-side for diagnosis too.
+        print(f"[model_papers/analyze] {type(e).__name__}: {e}")
+        raise HTTPException(status_code=502, detail=f"Couldn't analyze that file: {e}")
 
 
 @app.post("/api/model_papers")
@@ -512,7 +518,15 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
                 shutil.copyfileobj(f.file, out)
             image_paths.append(dest)
 
-        result = extract_paper(image_paths)
+        try:
+            result = extract_paper(image_paths)
+        except Exception as e:
+            # Same reasoning as /api/model_papers/analyze: an unhandled exception here
+            # (confirmed to happen for real -- a transient Gemini 503 "high demand"
+            # error reproduced directly) becomes a raw, non-JSON 500 that the frontend
+            # can only show as "Something went wrong". Return a clean message instead.
+            print(f"[upload] {type(e).__name__}: {e}")
+            raise HTTPException(status_code=502, detail=f"Couldn't read these photos right now: {e}")
 
         conn.execute(
             "INSERT INTO papers (id, school_id, model_paper_id, created_by_user_id, status, "
