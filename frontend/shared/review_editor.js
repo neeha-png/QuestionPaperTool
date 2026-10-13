@@ -362,7 +362,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
 
   const header = `
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <div style="font-weight:700; font-family:'Baloo 2',sans-serif; font-size:16px;">${section.roman}. ${section.title}</div>
+      <div style="font-weight:700; font-family:'Fraunces',serif; font-size:16px;">${section.roman}. ${section.title}</div>
       <div style="display:flex; align-items:center; gap:8px;">
         <input type="text" value="${escapeAttr(section.marks)}" data-marks style="width:60px; text-align:center;">
         <span style="font-size:12px; color:var(--text-muted);">marks</span>

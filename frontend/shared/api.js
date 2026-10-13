@@ -63,7 +63,7 @@ function renderNavUser(user, { onLoginPage } = {}) {
     });
   } else if (!onLoginPage) {
     el.innerHTML = `
-      <a href="/login.html" style="font-weight:700; color:var(--text-muted);">Sign in</a>
+      <a href="/login.html" class="nav-signin" style="font-weight:700;">Sign in</a>
       <a href="/signup.html" class="btn-primary" style="padding:9px 18px; font-size:13px;">Sign up</a>
     `;
   }
