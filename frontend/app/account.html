@@ -11,6 +11,16 @@
   .mp-row + .mp-row { margin-top: 8px; }
   .pattern-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--secondary-soft); color: var(--secondary); }
   .pattern-badge.board { background: var(--warning-soft); color: var(--warning); }
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: var(--radius-md); padding: 1.4rem 1rem;
+    text-align: center; color: var(--text-muted); cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hover); }
+  .link-btn { background: none; border: none; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; margin: 0; font-size: inherit; font-family: inherit; }
+  #mp-file-list { list-style: none; padding: 0; margin: 0.6rem 0 0; display: flex; flex-direction: column; gap: 6px; }
+  #mp-file-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; background: #fff; }
+  #mp-file-list button { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0.3rem; margin: 0; }
 </style>
 </head>
 <body>
@@ -40,44 +50,76 @@
   <div>
     <h2 style="font-size:19px;">Model papers for your school</h2>
     <p style="margin:6px 0 0; color:var(--text-muted); font-size:14px;">
-      Everyone at your school shares these — pick one while uploading a paper. Formative
-      Assessment and Summative Assessment render the same way today (just different
-      title/marks defaults); Board Model is a real option here but its distinct layout
-      (lettered sections, continuous numbering, per-question marks) isn't built yet, so
-      it currently renders the same as the others too.
+      Everyone at your school shares these — pick one while uploading a paper.
     </p>
   </div>
   <div id="mp-list"></div>
 
-  <div class="card">
+  <div class="card" id="mp-upload-step">
     <div style="font-weight:700; font-family:'Baloo 2',sans-serif; font-size:16px;">Add a model paper</div>
+    <p style="margin:0; font-size:13px; color:var(--text-muted);">
+      Upload a sample of your school's own model paper — photos or a PDF — and we'll
+      read its format (not its questions) so it becomes a reusable template.
+    </p>
+    <div id="mp-dropzone" class="dropzone">
+      <p style="margin:0;">Drag photos or a PDF here, or <button type="button" id="mp-btn-choose" class="link-btn">choose files</button></p>
+      <input type="file" id="mp-files" multiple accept="image/*,application/pdf" hidden>
+    </div>
+    <ul id="mp-file-list"></ul>
+    <div id="mp-analyze-error" style="display:none;" class="error-note"></div>
+    <button type="button" id="btn-analyze-mp" class="btn-primary" style="align-self:flex-start;">Analyze format</button>
+  </div>
+
+  <div class="card" id="mp-review-step" style="display:none;">
+    <div style="font-weight:700; font-family:'Baloo 2',sans-serif; font-size:16px;">Review before saving</div>
+    <p style="margin:0; font-size:13px; color:var(--text-muted);">
+      Here's what we read from the format — fix anything that doesn't look right before saving.
+    </p>
+    <div id="mp-confidence-note" style="display:none;"></div>
+
     <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px;">
-      <div><label>Name</label><input type="text" id="mp_name" placeholder="e.g. Formative Assessment – 2"></div>
-      <div><label>Assessment title</label><input type="text" id="mp_title" placeholder="e.g. Formative Assessment – 2 2026-27"></div>
+      <div><label>Name</label><input type="text" id="mp_name" placeholder="e.g. CBSE Board Exam"></div>
+      <div><label>Assessment title</label><input type="text" id="mp_title" placeholder="e.g. Board Model 2026-27"></div>
       <div><label>Marks total</label><input type="number" id="mp_marks" value="50"></div>
-      <div><label>Numbering style</label>
+      <div><label>Numbering style (for content)</label>
         <select id="mp_numbering">
           <option value="roman">Roman (I, II, III…)</option>
           <option value="arabic">Arabic (1, 2, 3…)</option>
           <option value="none">None</option>
         </select>
       </div>
-      <div style="grid-column:1 / -1;">
-        <label>Pattern</label>
-        <select id="mp_pattern">
-          <option value="classroom">Classroom (same layout as Formative/Summative)</option>
-          <option value="board">Board Model (distinct layout not implemented yet — renders as Classroom for now)</option>
+      <div><label>Section labels</label>
+        <select id="mp_section_label_style">
+          <option value="roman">Roman (I, II, III…)</option>
+          <option value="letter">Letter (A, B, C…)</option>
+          <option value="arabic">Arabic (1, 2, 3…)</option>
+        </select>
+      </div>
+      <div><label>Question numbering</label>
+        <select id="mp_numbering_scope">
+          <option value="per_section">Restarts at 1 each section</option>
+          <option value="continuous">Continuous across the paper</option>
+        </select>
+      </div>
+      <div style="grid-column:1 / -1;"><label>Marks shown</label>
+        <select id="mp_marks_granularity">
+          <option value="per_section">Once per section</option>
+          <option value="per_question">Per individual question</option>
         </select>
       </div>
     </div>
     <div id="mp-error" style="display:none;" class="error-note"></div>
-    <button type="button" id="btn-add-mp" class="btn-primary" style="align-self:flex-start;">Add model paper</button>
+    <div style="display:flex; gap:14px; align-items:center;">
+      <button type="button" id="btn-save-mp" class="btn-primary">Save model paper</button>
+      <button type="button" id="btn-start-over" class="link-btn">Start over</button>
+    </div>
   </div>
 </div>
 
 <script src="/shared/api.js"></script>
 <script>
 let me = null;
+let mpFiles = [];
 
 async function load() {
   me = await currentUser();
@@ -111,7 +153,7 @@ async function loadModelPapers() {
         <div style="font-weight:700;">${escapeHtml(t.model_paper_name)}</div>
         <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${escapeHtml(t.default_assessment_title)}${t.default_marks_total ? ` · ${t.default_marks_total} marks` : ""}</div>
       </div>
-      <span class="pattern-badge ${t.pattern === "board" ? "board" : ""}">${t.pattern === "board" ? "Board Model" : "Classroom"}</span>
+      <span class="pattern-badge ${t.pattern === "board" ? "board" : ""}">${t.pattern === "board" ? "Board-style" : "Classroom-style"}</span>
     </div>`).join("");
 }
 
@@ -119,8 +161,77 @@ function escapeHtml(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
 }
 
-document.getElementById("btn-add-mp").addEventListener("click", async () => {
-  const btn = document.getElementById("btn-add-mp");
+// --- Step 1: upload + analyze ---
+
+const mpDropzone = document.getElementById("mp-dropzone");
+const mpFileInput = document.getElementById("mp-files");
+
+document.getElementById("mp-btn-choose").addEventListener("click", (e) => { e.stopPropagation(); mpFileInput.click(); });
+mpDropzone.addEventListener("click", () => mpFileInput.click());
+mpFileInput.addEventListener("change", () => { addMpFiles(mpFileInput.files); mpFileInput.value = ""; });
+["dragenter", "dragover"].forEach(evt => mpDropzone.addEventListener(evt, (e) => { e.preventDefault(); mpDropzone.classList.add("dragover"); }));
+["dragleave", "drop"].forEach(evt => mpDropzone.addEventListener(evt, (e) => { e.preventDefault(); mpDropzone.classList.remove("dragover"); }));
+mpDropzone.addEventListener("drop", (e) => {
+  addMpFiles([...e.dataTransfer.files].filter(f => f.type.startsWith("image/") || f.type === "application/pdf"));
+});
+
+function addMpFiles(fileList) { for (const f of fileList) mpFiles.push(f); renderMpFileList(); }
+function removeMpFile(idx) { mpFiles.splice(idx, 1); renderMpFileList(); }
+function renderMpFileList() {
+  const list = document.getElementById("mp-file-list");
+  list.innerHTML = mpFiles.map((f, i) =>
+    `<li>${i + 1}. ${escapeHtml(f.name)} <button type="button" data-idx="${i}" title="Remove">&times;</button></li>`
+  ).join("");
+  list.querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => removeMpFile(parseInt(btn.dataset.idx, 10))));
+}
+
+document.getElementById("btn-analyze-mp").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-analyze-mp");
+  const errEl = document.getElementById("mp-analyze-error");
+  errEl.style.display = "none";
+  if (!mpFiles.length) { errEl.textContent = "Add at least one photo or a PDF first."; errEl.style.display = "block"; return; }
+
+  btn.disabled = true;
+  btn.textContent = "Reading format…";
+  const fd = new FormData();
+  for (const f of mpFiles) fd.append("files", f);
+  const { ok, data } = await apiPostForm("/api/model_papers/analyze", fd);
+  btn.disabled = false;
+  btn.textContent = "Analyze format";
+
+  if (!ok) { errEl.textContent = apiErrorMessage(data); errEl.style.display = "block"; return; }
+
+  document.getElementById("mp_name").value = data.suggested_name || "";
+  document.getElementById("mp_title").value = data.suggested_assessment_title || "";
+  document.getElementById("mp_marks").value = data.suggested_marks_total || 50;
+  document.getElementById("mp_section_label_style").value = data.section_label_style || "roman";
+  document.getElementById("mp_numbering_scope").value = data.numbering_scope || "per_section";
+  document.getElementById("mp_marks_granularity").value = data.marks_granularity || "per_section";
+
+  const noteEl = document.getElementById("mp-confidence-note");
+  if (data.confidence_note) {
+    noteEl.className = "note";
+    noteEl.innerHTML = `<span style="color:var(--warning); font-weight:700;">⚠</span><div>${escapeHtml(data.confidence_note)}</div>`;
+    noteEl.style.display = "flex";
+  } else {
+    noteEl.style.display = "none";
+  }
+
+  document.getElementById("mp-upload-step").style.display = "none";
+  document.getElementById("mp-review-step").style.display = "flex";
+});
+
+// --- Step 2: review + save ---
+
+document.getElementById("btn-start-over").addEventListener("click", () => {
+  mpFiles = [];
+  renderMpFileList();
+  document.getElementById("mp-review-step").style.display = "none";
+  document.getElementById("mp-upload-step").style.display = "flex";
+});
+
+document.getElementById("btn-save-mp").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-save-mp");
   const errEl = document.getElementById("mp-error");
   errEl.style.display = "none";
 
@@ -133,15 +244,18 @@ document.getElementById("btn-add-mp").addEventListener("click", async () => {
     assessment_title: document.getElementById("mp_title").value.trim(),
     marks_total: parseInt(document.getElementById("mp_marks").value, 10) || 50,
     numbering_style: document.getElementById("mp_numbering").value,
-    pattern: document.getElementById("mp_pattern").value,
+    section_label_style: document.getElementById("mp_section_label_style").value,
+    numbering_scope: document.getElementById("mp_numbering_scope").value,
+    marks_granularity: document.getElementById("mp_marks_granularity").value,
   });
   btn.disabled = false;
 
   if (!ok) { errEl.textContent = apiErrorMessage(data); errEl.style.display = "block"; return; }
 
-  document.getElementById("mp_name").value = "";
-  document.getElementById("mp_title").value = "";
-  document.getElementById("mp_marks").value = "50";
+  mpFiles = [];
+  renderMpFileList();
+  document.getElementById("mp-review-step").style.display = "none";
+  document.getElementById("mp-upload-step").style.display = "flex";
   await loadModelPapers();
 });
 

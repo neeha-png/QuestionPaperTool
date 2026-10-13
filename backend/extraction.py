@@ -133,6 +133,77 @@ def _image_part(path: str) -> types.Part:
     return types.Part.from_bytes(data=data, mime_type=mime_type)
 
 
+PATTERN_SYSTEM_PROMPT = """You analyze the STRUCTURAL FORMAT of a school exam paper from
+photos or a PDF -- not its question content. A teacher is uploading a sample paper purely
+so the site can learn their school's formatting conventions and offer it as a reusable
+template for future papers; do not transcribe questions, answers, or any subject content.
+
+Determine:
+- "section_label_style": how sections are labeled -- "roman" (I, II, III, ...), "letter"
+  (A, B, C, ...), or "arabic" (1, 2, 3, ...).
+- "numbering_scope": "per_section" if question numbering restarts at 1 within each
+  section, or "continuous" if numbering runs continuously across the whole paper without
+  resetting per section.
+- "marks_granularity": "per_section" if a marks value is shown once per section (e.g.
+  "(5M)" next to the section heading), or "per_question" if individual marks are shown
+  next to each question instead.
+- "suggested_name": a short, human-readable name for this format if the paper's own
+  header text implies one (e.g. "CBSE Board Exam", "Formative Assessment"), else null.
+- "suggested_assessment_title": the exact title text in the paper's header, if present
+  (e.g. "Summative Assessment - 1 2026-27"), else null.
+- "suggested_marks_total": the total marks shown in the header as a plain integer, if
+  present and legible, else null -- never guess at a value you can't actually read.
+- "confidence_note": a short note on anything ambiguous or hard to determine, or null if
+  the format was clear throughout.
+
+If the paper mixes conventions (e.g. most sections use per_section marks but one uses
+per_question), pick whichever applies to the majority and mention the exception in
+"confidence_note" rather than leaving the field ambiguous.
+
+Respond with ONLY valid JSON (no markdown fencing, no prose before or after), matching:
+{
+  "section_label_style": "roman" | "letter" | "arabic",
+  "numbering_scope": "per_section" | "continuous",
+  "marks_granularity": "per_section" | "per_question",
+  "suggested_name": str | null,
+  "suggested_assessment_title": str | null,
+  "suggested_marks_total": int | null,
+  "confidence_note": str | null
+}
+"""
+
+
+def _file_part(data: bytes, content_type: str) -> types.Part:
+    mime_type = content_type if content_type in ("application/pdf", "image/jpeg", "image/png") else "image/jpeg"
+    return types.Part.from_bytes(data=data, mime_type=mime_type)
+
+
+def extract_pattern(files: list[tuple[bytes, str]], api_key: str | None = None) -> dict:
+    """files: list of (raw_bytes, content_type) for a sample model paper -- photos and/or
+    a single PDF. Returns the structural-pattern dict described in PATTERN_SYSTEM_PROMPT,
+    for the caller to show the teacher for review/correction before saving as a template."""
+    client = genai.Client(api_key=api_key or os.environ.get("GEMINI_API_KEY"))
+
+    contents = [_file_part(data, content_type) for data, content_type in files]
+    contents.append("Analyze this paper's structural format per the system prompt's JSON schema.")
+
+    response = client.models.generate_content(
+        model=MODEL,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=PATTERN_SYSTEM_PROMPT,
+            response_mime_type="application/json",
+        ),
+    )
+
+    text = (response.text or "").strip()
+    if text.startswith("```"):
+        text = text.split("```")[1]
+        if text.startswith("json"):
+            text = text[4:]
+    return json.loads(text)
+
+
 def extract_paper(image_paths: list[str], api_key: str | None = None) -> ExtractionResult:
     """image_paths: photos of the handwritten paper, in reading order."""
     client = genai.Client(api_key=api_key or os.environ.get("GEMINI_API_KEY"))

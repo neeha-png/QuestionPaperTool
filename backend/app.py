@@ -28,7 +28,7 @@ from pydantic import BaseModel
 
 import auth
 import db
-from extraction import extract_paper
+from extraction import extract_paper, extract_pattern
 from assemble import assemble_paper
 from diagrams import lookup_icon
 from paper_builder import PaperBuilder
@@ -375,24 +375,70 @@ class ModelPaperRequest(BaseModel):
     name: str
     assessment_title: str = ""
     marks_total: int = 50
-    numbering_style: str = "roman"  # "roman" | "arabic" | "none"
-    pattern: str = "classroom"      # "classroom" | "board"
+    numbering_style: str = "roman"        # "roman" | "arabic" | "none"
+    section_label_style: str = "roman"    # "roman" | "letter" | "arabic"
+    numbering_scope: str = "per_section"  # "per_section" | "continuous"
+    marks_granularity: str = "per_section"  # "per_section" | "per_question"
+
+
+@app.post("/api/model_papers/analyze")
+async def analyze_model_paper(request: Request, files: list[UploadFile] = File(...)):
+    """Lets a teacher upload a sample of their school's own model paper (photos and/or a
+    PDF) instead of picking an abstract pattern from a dropdown -- Gemini reads its
+    STRUCTURAL format only (section labels, numbering scope, marks granularity), not
+    content, and the result is shown back to the teacher to review/correct before saving
+    as a template (same "AI drafts, human confirms" rule as every other extraction in this
+    app). Does not persist the uploaded files -- analyzed in memory and discarded."""
+    if not os.environ.get("GEMINI_API_KEY"):
+        raise HTTPException(status_code=400, detail="GEMINI_API_KEY is not set. See README.md for how to get one.")
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to add a model paper.")
+    finally:
+        conn.close()
+
+    file_data = []
+    for f in files:
+        content_type = f.content_type or ""
+        if content_type != "application/pdf" and not content_type.startswith("image/"):
+            raise HTTPException(status_code=400, detail=f"Unsupported file type: {f.filename}. Upload photos or a PDF.")
+        file_data.append((await f.read(), content_type if content_type == "application/pdf" else "image/jpeg"))
+
+    try:
+        return extract_pattern(file_data)
+    except (json.JSONDecodeError, KeyError) as e:
+        raise HTTPException(status_code=502, detail=f"Couldn't read a clear format from that file: {e}")
 
 
 @app.post("/api/model_papers")
 def create_model_paper(body: ModelPaperRequest, request: Request):
     """Lets a signed-in teacher add a model paper for their own school -- the confirmed
-    "schools can add further custom model papers on top of the 3 presets" design. Board
-    Model's distinct rendering knobs aren't wired through extraction/assemble/paper_builder
-    yet (see the plan), so a pattern='board' paper here gets the same seeded defaults
-    (letter/continuous/per_question) as the Board Model preset, but renders identically to
-    'classroom' until that work lands -- same caveat as the preset itself."""
+    "schools can add further custom model papers on top of the 3 presets" design.
+    section_label_style/numbering_scope/marks_granularity come from /api/model_papers/analyze
+    (reviewed/corrected by the teacher), not a manual classroom/board pick. `pattern` is
+    derived here purely as a label for the schema's existing CHECK constraint -- it
+    doesn't drive rendering differently yet (see the plan: that engineering is separate,
+    still pending). A paper matching the plain defaults (roman/per_section/per_section)
+    is labeled 'classroom'; anything else is labeled 'board'."""
     if not body.name.strip():
         raise HTTPException(status_code=400, detail="Give this model paper a name.")
-    if body.pattern not in ("classroom", "board"):
-        raise HTTPException(status_code=400, detail="pattern must be 'classroom' or 'board'.")
     if body.numbering_style not in ("roman", "arabic", "none"):
         raise HTTPException(status_code=400, detail="numbering_style must be 'roman', 'arabic', or 'none'.")
+    if body.section_label_style not in ("roman", "letter", "arabic"):
+        raise HTTPException(status_code=400, detail="section_label_style must be 'roman', 'letter', or 'arabic'.")
+    if body.numbering_scope not in ("per_section", "continuous"):
+        raise HTTPException(status_code=400, detail="numbering_scope must be 'per_section' or 'continuous'.")
+    if body.marks_granularity not in ("per_section", "per_question"):
+        raise HTTPException(status_code=400, detail="marks_granularity must be 'per_section' or 'per_question'.")
+
+    is_default_combo = (
+        body.section_label_style == "roman"
+        and body.numbering_scope == "per_section"
+        and body.marks_granularity == "per_section"
+    )
+    pattern = "classroom" if is_default_combo else "board"
 
     conn = db.get_db()
     try:
@@ -407,15 +453,13 @@ def create_model_paper(body: ModelPaperRequest, request: Request):
         if existing:
             raise HTTPException(status_code=409, detail="A model paper with that name already exists for your school.")
 
-        label_style, scope, granularity = (
-            ("letter", "continuous", "per_question") if body.pattern == "board" else (None, None, None)
-        )
         cur = conn.execute(
             "INSERT INTO model_papers (school_id, name, assessment_title, marks_total, "
             "numbering_style, pattern, section_label_style, numbering_scope, marks_granularity, "
             "is_default, created_by) VALUES (?,?,?,?,?,?,?,?,?,0,?)",
             (current_user["school_id"], body.name.strip(), body.assessment_title.strip(),
-             body.marks_total, body.numbering_style, body.pattern, label_style, scope, granularity,
+             body.marks_total, body.numbering_style, pattern,
+             body.section_label_style, body.numbering_scope, body.marks_granularity,
              current_user["id"]),
         )
         conn.commit()
