@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS schools (
     default_assessment_title TEXT,
     default_marks_total INTEGER,
     default_numbering_style TEXT CHECK(default_numbering_style IN ('roman','arabic','none')) DEFAULT 'roman',
+    header_logo_position TEXT CHECK(header_logo_position IN ('left','center','right')) DEFAULT 'left',
     join_code TEXT UNIQUE,
     created_by INTEGER,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -112,6 +113,13 @@ def init_db():
     conn = get_db()
     try:
         conn.executescript(SCHEMA)
+        # CREATE TABLE IF NOT EXISTS doesn't retroactively add columns to an existing
+        # table -- this covers a dev DB created before header_logo_position existed.
+        # Safe to re-run: ALTER fails harmlessly (caught) if the column is already there.
+        try:
+            conn.execute("ALTER TABLE schools ADD COLUMN header_logo_position TEXT DEFAULT 'left'")
+        except sqlite3.OperationalError:
+            pass
         conn.commit()
     finally:
         conn.close()

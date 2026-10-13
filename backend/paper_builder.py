@@ -90,6 +90,7 @@ class Template:
     logo_path: str
     assessment_title: str  # e.g. "Summative Assessment – 1 2026-27" or "EVS Question Paper"
     marks_total: int       # the school's fixed standard total for this template, if known
+    logo_position: str = "left"  # "left" | "center" | "right" -- see _build_header()
 
 
 @dataclass
@@ -155,34 +156,7 @@ class PaperBuilder:
         first_header = section.first_page_header
         first_header.paragraphs[0].text = ""
 
-        logo_col_width = Inches(1.3)
-        title_col_width = usable_width - logo_col_width
-
-        top_table = first_header.add_table(rows=1, cols=2, width=usable_width)
-        remove_table_borders(top_table)
-        set_fixed_table_width(top_table, usable_width)
-        top_table.columns[0].width = logo_col_width
-        top_table.columns[1].width = title_col_width
-        top_table.rows[0].cells[0].width = logo_col_width
-        top_table.rows[0].cells[1].width = title_col_width
-
-        logo_cell = top_table.cell(0, 0)
-        logo_p = logo_cell.paragraphs[0]
-        logo_p.alignment = WD_ALIGN_PARAGRAPH.LEFT
-        logo_p.add_run().add_picture(tpl.logo_path, height=Inches(0.7))
-
-        title_cell = top_table.cell(0, 1)
-
-        def title_line(text, size, first=False):
-            p = title_cell.paragraphs[0] if first else title_cell.add_paragraph()
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            r = p.add_run(text)
-            r.bold = True
-            r.font.size = Pt(size)
-            return p
-
-        title_line(tpl.school_name, 16, first=True)
-        title_line(tpl.assessment_title, 12)
+        self._build_logo_title_block(first_header, tpl, usable_width)
 
         first_header.add_paragraph()
 
@@ -200,6 +174,62 @@ class PaperBuilder:
 
         divider_p = self.doc.add_paragraph()
         add_divider_border(divider_p)
+
+    def _build_logo_title_block(self, first_header, tpl, usable_width):
+        """logo_position comes from the school's own model paper (captured by
+        extraction.py's pattern analysis, or defaulted to "left" for schools set up
+        before that existed) -- matches wherever that school actually places its logo,
+        rather than forcing every school into the one layout this was originally
+        hand-tuned for."""
+        if tpl.logo_position == "center":
+            logo_p = first_header.paragraphs[0]
+            logo_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            logo_p.add_run().add_picture(tpl.logo_path, height=Inches(0.7))
+
+            def title_line(text, size):
+                p = first_header.add_paragraph()
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                r = p.add_run(text)
+                r.bold = True
+                r.font.size = Pt(size)
+                return p
+
+            title_line(tpl.school_name, 16)
+            title_line(tpl.assessment_title, 12)
+            return
+
+        logo_col_width = Inches(1.3)
+        title_col_width = usable_width - logo_col_width
+        logo_idx, title_idx = (1, 0) if tpl.logo_position == "right" else (0, 1)
+
+        top_table = first_header.add_table(rows=1, cols=2, width=usable_width)
+        remove_table_borders(top_table)
+        set_fixed_table_width(top_table, usable_width)
+        col_widths = [None, None]
+        col_widths[logo_idx] = logo_col_width
+        col_widths[title_idx] = title_col_width
+        top_table.columns[0].width = col_widths[0]
+        top_table.columns[1].width = col_widths[1]
+        top_table.rows[0].cells[0].width = col_widths[0]
+        top_table.rows[0].cells[1].width = col_widths[1]
+
+        logo_cell = top_table.cell(0, logo_idx)
+        logo_p = logo_cell.paragraphs[0]
+        logo_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if tpl.logo_position == "right" else WD_ALIGN_PARAGRAPH.LEFT
+        logo_p.add_run().add_picture(tpl.logo_path, height=Inches(0.7))
+
+        title_cell = top_table.cell(0, title_idx)
+
+        def title_line(text, size, first=False):
+            p = title_cell.paragraphs[0] if first else title_cell.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = p.add_run(text)
+            r.bold = True
+            r.font.size = Pt(size)
+            return p
+
+        title_line(tpl.school_name, 16, first=True)
+        title_line(tpl.assessment_title, 12)
 
     # -- section helpers ------------------------------------------------
 

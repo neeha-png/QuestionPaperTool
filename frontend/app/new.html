@@ -362,6 +362,7 @@ document.getElementById("btn-to-preview").addEventListener("click", () => {
   const header = {
     school_name: currentTemplate().school_name,
     logo_url: currentSchoolId ? `/api/schools/${currentSchoolId}/logo?t=${Date.now()}` : null,
+    logo_position: currentTemplate().logo_position || "left",
     assessment_title: document.getElementById("assessment_title").value,
     class_name: document.getElementById("class_name").value,
     subject: document.getElementById("subject").value,

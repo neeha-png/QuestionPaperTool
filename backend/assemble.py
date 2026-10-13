@@ -53,6 +53,7 @@ def assemble_paper(extraction_json: dict, template_cfg: dict, class_name: str, s
         logo_path=logo_abs_path,
         assessment_title=assessment_title,
         marks_total=marks_total,
+        logo_position=template_cfg.get("logo_position") or "left",
     )
     meta = PaperMeta(class_name=class_name, subject=subject)
 

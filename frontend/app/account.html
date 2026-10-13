@@ -95,6 +95,13 @@
           <option value="arabic">Arabic (1, 2, 3…)</option>
         </select>
       </div>
+      <div><label>Logo position</label>
+        <select id="mp_logo_position">
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+          <option value="right">Right</option>
+        </select>
+      </div>
       <div><label>Question numbering</label>
         <select id="mp_numbering_scope">
           <option value="per_section">Restarts at 1 each section</option>
@@ -207,6 +214,7 @@ document.getElementById("btn-analyze-mp").addEventListener("click", async () => 
   document.getElementById("mp_section_label_style").value = data.section_label_style || "roman";
   document.getElementById("mp_numbering_scope").value = data.numbering_scope || "per_section";
   document.getElementById("mp_marks_granularity").value = data.marks_granularity || "per_section";
+  document.getElementById("mp_logo_position").value = data.logo_position || "left";
 
   const noteEl = document.getElementById("mp-confidence-note");
   if (data.confidence_note) {
@@ -247,6 +255,7 @@ document.getElementById("btn-save-mp").addEventListener("click", async () => {
     section_label_style: document.getElementById("mp_section_label_style").value,
     numbering_scope: document.getElementById("mp_numbering_scope").value,
     marks_granularity: document.getElementById("mp_marks_granularity").value,
+    logo_position: document.getElementById("mp_logo_position").value,
   });
   btn.disabled = false;
 

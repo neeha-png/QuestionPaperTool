@@ -5,22 +5,38 @@
 // marks before spending a Gemini-backed generate call. Depends on `lookupIconPreview`
 // from review_editor.js, loaded on the same page.
 
-// Mirrors paper_builder.py's _build_header() layout exactly (logo-left two-column table,
-// then two tab-aligned field lines) — Preview's whole job is to match the real .docx, not
-// to invent its own header design.
+// Mirrors paper_builder.py's _build_header()/_build_logo_title_block() layout exactly
+// (logo left/center/right per the school's own convention, then two tab-aligned field
+// lines) — Preview's whole job is to match the real .docx, not invent its own design.
 function previewHeaderHtml(header) {
   const logoHtml = header.logo_url
     ? `<img src="${header.logo_url}" alt="" style="height:52px; max-width:100px; object-fit:contain;">`
-    : `<div style="height:52px; width:66px; border:1.5px dashed var(--border); border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center; font-size:9px; color:var(--text-muted); text-align:center;">NO<br>LOGO</div>`;
-  return `
-    <div style="padding-bottom:14px; border-bottom:2px solid var(--text);">
-      <div style="display:flex; align-items:center; gap:14px;">
-        <div style="flex-shrink:0;">${logoHtml}</div>
-        <div style="flex:1; text-align:center;">
+    : `<div style="height:52px; width:66px; border:1.5px dashed var(--border); border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center; font-size:9px; color:var(--text-muted); text-align:center; flex-shrink:0;">NO<br>LOGO</div>`;
+  const titleHtml = `
+    <div style="flex:1; text-align:center;">
+      <div style="font-family:'Baloo 2',sans-serif; font-weight:700; font-size:16px;">${escapePreview(header.school_name || "")}</div>
+      <div style="font-size:13px; margin-top:2px;">${escapePreview(header.assessment_title || "")}</div>
+    </div>`;
+
+  let logoTitleHtml;
+  if (header.logo_position === "center") {
+    logoTitleHtml = `
+      <div style="display:flex; flex-direction:column; align-items:center; gap:6px;">
+        ${logoHtml}
+        <div style="text-align:center;">
           <div style="font-family:'Baloo 2',sans-serif; font-weight:700; font-size:16px;">${escapePreview(header.school_name || "")}</div>
           <div style="font-size:13px; margin-top:2px;">${escapePreview(header.assessment_title || "")}</div>
         </div>
-      </div>
+      </div>`;
+  } else if (header.logo_position === "right") {
+    logoTitleHtml = `<div style="display:flex; align-items:center; gap:14px;">${titleHtml}<div style="flex-shrink:0;">${logoHtml}</div></div>`;
+  } else {
+    logoTitleHtml = `<div style="display:flex; align-items:center; gap:14px;"><div style="flex-shrink:0;">${logoHtml}</div>${titleHtml}</div>`;
+  }
+
+  return `
+    <div style="padding-bottom:14px; border-bottom:2px solid var(--text);">
+      ${logoTitleHtml}
       <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin-top:12px;">
         <span>Class: ${escapePreview(header.class_name || "____")}</span>
         <span>Subject: ${escapePreview(header.subject || "____")}</span>

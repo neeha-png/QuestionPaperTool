@@ -147,6 +147,9 @@ Determine:
 - "marks_granularity": "per_section" if a marks value is shown once per section (e.g.
   "(5M)" next to the section heading), or "per_question" if individual marks are shown
   next to each question instead.
+- "logo_position": where the school's logo/crest sits in the page header -- "left",
+  "center" (logo above/with the school name, both centered), or "right". If no logo is
+  visible anywhere in the header, use "left" (the common default) rather than guessing.
 - "suggested_name": a short, human-readable name for this format if the paper's own
   header text implies one (e.g. "CBSE Board Exam", "Formative Assessment"), else null.
 - "suggested_assessment_title": the exact title text in the paper's header, if present
@@ -165,6 +168,7 @@ Respond with ONLY valid JSON (no markdown fencing, no prose before or after), ma
   "section_label_style": "roman" | "letter" | "arabic",
   "numbering_scope": "per_section" | "continuous",
   "marks_granularity": "per_section" | "per_question",
+  "logo_position": "left" | "center" | "right",
   "suggested_name": str | null,
   "suggested_assessment_title": str | null,
   "suggested_marks_total": int | null,

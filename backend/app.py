@@ -301,7 +301,7 @@ def list_templates():
     try:
         rows = conn.execute(
             "SELECT mp.id, mp.name, mp.pattern, mp.assessment_title, mp.marks_total, "
-            "s.id as school_id, s.school_name, s.logo_path FROM model_papers mp "
+            "s.id as school_id, s.school_name, s.logo_path, s.header_logo_position FROM model_papers mp "
             "JOIN schools s ON s.id = mp.school_id ORDER BY s.school_name, mp.name"
         ).fetchall()
     finally:
@@ -316,6 +316,7 @@ def list_templates():
             "default_assessment_title": r["assessment_title"] or "",
             "default_marks_total": r["marks_total"] or 50,
             "has_logo": bool(r["logo_path"]),
+            "logo_position": r["header_logo_position"] or "left",
         }
         for r in rows
     ]
@@ -379,6 +380,7 @@ class ModelPaperRequest(BaseModel):
     section_label_style: str = "roman"    # "roman" | "letter" | "arabic"
     numbering_scope: str = "per_section"  # "per_section" | "continuous"
     marks_granularity: str = "per_section"  # "per_section" | "per_question"
+    logo_position: str = "left"           # "left" | "center" | "right"
 
 
 @app.post("/api/model_papers/analyze")
@@ -432,6 +434,8 @@ def create_model_paper(body: ModelPaperRequest, request: Request):
         raise HTTPException(status_code=400, detail="numbering_scope must be 'per_section' or 'continuous'.")
     if body.marks_granularity not in ("per_section", "per_question"):
         raise HTTPException(status_code=400, detail="marks_granularity must be 'per_section' or 'per_question'.")
+    if body.logo_position not in ("left", "center", "right"):
+        raise HTTPException(status_code=400, detail="logo_position must be 'left', 'center', or 'right'.")
 
     is_default_combo = (
         body.section_label_style == "roman"
@@ -461,6 +465,13 @@ def create_model_paper(body: ModelPaperRequest, request: Request):
              body.marks_total, body.numbering_style, pattern,
              body.section_label_style, body.numbering_scope, body.marks_granularity,
              current_user["id"]),
+        )
+        # Logo placement is a school-wide letterhead convention (same table the logo
+        # file itself lives in), not a per-model-paper setting -- every model paper at
+        # one school shares one header layout in practice.
+        conn.execute(
+            "UPDATE schools SET header_logo_position = ? WHERE id = ?",
+            (body.logo_position, current_user["school_id"]),
         )
         conn.commit()
         new_id = cur.lastrowid
@@ -552,14 +563,18 @@ async def generate(
             raise HTTPException(status_code=404, detail="Unknown session — please re-upload.")
 
         model_paper = conn.execute(
-            "SELECT mp.id, s.school_name, s.logo_path FROM model_papers mp "
+            "SELECT mp.id, s.school_name, s.logo_path, s.header_logo_position FROM model_papers mp "
             "JOIN schools s ON s.id = mp.school_id WHERE mp.id = ?", (model_paper_id,)
         ).fetchone()
         if model_paper is None:
             raise HTTPException(status_code=400, detail=f"Unknown template: {template_name}")
 
         extraction_json = json.loads(edited_extraction)
-        tpl_cfg = {"school_name": model_paper["school_name"], "logo_path": model_paper["logo_path"]}
+        tpl_cfg = {
+            "school_name": model_paper["school_name"],
+            "logo_path": model_paper["logo_path"],
+            "logo_position": model_paper["header_logo_position"],
+        }
 
         paper, missing_icons = assemble_paper(
             extraction_json, tpl_cfg, class_name=class_name, subject=subject,
