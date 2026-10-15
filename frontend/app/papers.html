@@ -17,6 +17,15 @@
     border: 1.5px dashed var(--border); border-radius: var(--radius-lg);
     background: var(--surface); --text: var(--ink); --text-muted: var(--ink-muted); color: var(--text-muted);
   }
+  #list { display: flex; flex-direction: column; gap: 10px; }
+  .list-group-label {
+    font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: 0.04em; margin-top: 10px;
+  }
+  .list-group-label:first-child { margin-top: 0; }
+  .list-toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .list-toolbar input[type=text] { flex: 1; min-width: 220px; }
+  .list-toolbar select { width: auto; min-width: 160px; }
 </style>
 </head>
 <body>
@@ -44,20 +53,106 @@
     <a href="/app/new.html" class="btn-primary">+ New paper</a>
   </div>
 
+  <div class="list-toolbar">
+    <input type="text" id="search" placeholder="Search by subject, class, or title…">
+    <select id="status-filter">
+      <option value="">All statuses</option>
+      <option value="uploaded">Uploaded</option>
+      <option value="reviewed">Reviewed</option>
+      <option value="generated">Generated</option>
+    </select>
+  </div>
+
   <div id="list"></div>
 </div>
 
 <script src="/shared/api.js?v=2"></script>
 <script src="/shared/mascot.js?v=2"></script>
 <script>
+let allPapers = [];
+
 function fmtDate(iso) {
   try { return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
   catch (e) { return iso; }
 }
 
+// Groups the timeline the way a teacher thinks about "when" rather than a bare date —
+// today/yesterday/this week by name, an actual date beyond that. Papers already arrive
+// sorted newest-first from the API, so grouping is just a sequential scan.
+function groupLabel(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "Unknown date";
+  const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const diffDays = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays > 1 && diffDays < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+}
+
 function paperTitle(p) {
   const bits = [p.subject, p.class_name ? `Class ${p.class_name}` : null].filter(Boolean);
   return bits.length ? bits.join(" — ") : "Untitled paper";
+}
+
+function paperRowHtml(p) {
+  const resumeUrl = `/app/new.html?resume=${p.id}`;
+  let actions;
+  if (p.download_url) {
+    actions = `
+      <a href="${resumeUrl}" class="btn-ghost">Edit</a>
+      <a href="${p.download_url}" class="btn-ghost">.docx</a>
+      <a href="${p.download_url.replace(/\.docx$/, '.pdf')}" class="btn-ghost">PDF</a>`;
+  } else {
+    actions = `<a href="${resumeUrl}" class="btn-primary">Resume</a>`;
+  }
+  return `
+    <div class="paper-row">
+      <div style="flex:1;">
+        <div style="font-weight:700; font-size:15px;">${paperTitle(p)}</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">
+          ${p.assessment_title || "—"}${p.marks_total ? ` · ${p.marks_total} marks` : ""} · updated ${fmtDate(p.updated_at)}
+        </div>
+      </div>
+      <span class="status-badge ${p.status}">${p.status}</span>
+      ${actions}
+    </div>`;
+}
+
+function applyFilters() {
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const status = document.getElementById("status-filter").value;
+  return allPapers.filter(p => {
+    if (status && p.status !== status) return false;
+    if (!q) return true;
+    const haystack = [p.subject, p.class_name, p.assessment_title].filter(Boolean).join(" ").toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+function renderList() {
+  const list = document.getElementById("list");
+  if (!allPapers.length) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <p style="margin:0 0 12px;">No papers yet — your generated papers will show up here.</p>
+        <a href="/app/new.html" class="btn-primary">Upload your first paper</a>
+      </div>`;
+    return;
+  }
+  const papers = applyFilters();
+  if (!papers.length) {
+    list.innerHTML = `<div class="empty-state"><p style="margin:0;">No papers match your search.</p></div>`;
+    return;
+  }
+  let lastGroup = null;
+  const html = [];
+  for (const p of papers) {
+    const g = groupLabel(p.updated_at);
+    if (g !== lastGroup) { html.push(`<div class="list-group-label">${g}</div>`); lastGroup = g; }
+    html.push(paperRowHtml(p));
+  }
+  list.innerHTML = html.join("");
 }
 
 async function load() {
@@ -68,37 +163,17 @@ async function load() {
     return;
   }
 
-  const list = document.getElementById("list");
   const { ok, data } = await apiGet("/api/papers");
   if (!ok) {
-    list.innerHTML = `<div class="error-note">${apiErrorMessage(data)}</div>`;
+    document.getElementById("list").innerHTML = `<div class="error-note">${apiErrorMessage(data)}</div>`;
     return;
   }
-  if (!data.length) {
-    list.innerHTML = `
-      <div class="empty-state">
-        <p style="margin:0 0 12px;">No papers yet — your generated papers will show up here.</p>
-        <a href="/app/new.html" class="btn-primary">Upload your first paper</a>
-      </div>`;
-    return;
-  }
-
-  list.innerHTML = data.map(p => `
-    <div class="paper-row">
-      <div style="flex:1;">
-        <div style="font-weight:700; font-size:15px;">${paperTitle(p)}</div>
-        <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">
-          ${p.assessment_title || "—"}${p.marks_total ? ` · ${p.marks_total} marks` : ""} · updated ${fmtDate(p.updated_at)}
-        </div>
-      </div>
-      <span class="status-badge ${p.status}">${p.status}</span>
-      ${p.download_url
-        ? `<a href="${p.download_url}" class="btn-ghost">.docx</a>
-           <a href="${p.download_url.replace(/\.docx$/, '.pdf')}" class="btn-ghost">PDF</a>`
-        : `<span style="font-size:12px; color:var(--text-muted);">Not generated yet</span>`}
-    </div>
-  `).join("");
+  allPapers = data;
+  renderList();
 }
+
+document.getElementById("search").addEventListener("input", renderList);
+document.getElementById("status-filter").addEventListener("change", renderList);
 load();
 </script>
 

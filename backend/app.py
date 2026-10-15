@@ -331,6 +331,36 @@ def list_papers(request: Request):
     ]
 
 
+@app.get("/api/papers/{paper_id}")
+def get_paper(paper_id: str, request: Request):
+    """Loads a past paper's full saved state back into the New Paper flow -- the
+    'Resume'/'Edit' button in My Papers. edited_json (the teacher's own review edits)
+    wins over extraction_json (the raw, as-read-from-photos version) whenever it's been
+    saved, i.e. once the teacher has reached Preview/Generate at least once before."""
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to view this paper.")
+        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+    finally:
+        conn.close()
+    # 404, not 403, on a mismatched owner — same reasoning as /api/generate: don't leak
+    # whether a given paper id exists to someone who doesn't own it.
+    if row is None or row["created_by_user_id"] != current_user["id"]:
+        raise HTTPException(status_code=404, detail="Unknown paper.")
+    return {
+        "id": row["id"],
+        "status": row["status"],
+        "model_paper_id": row["model_paper_id"],
+        "class_name": row["class_name"],
+        "subject": row["subject"],
+        "assessment_title": row["assessment_title"],
+        "marks_total": row["marks_total"],
+        "extraction": json.loads(row["edited_json"] or row["extraction_json"]),
+    }
+
+
 @app.get("/api/templates")
 def list_templates():
     conn = db.get_db()

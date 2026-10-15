@@ -255,7 +255,33 @@ async function loadTemplates() {
         ${tpls.map(t => `<option value="${t.id}">${t.model_paper_name}</option>`).join("")}
       </optgroup>`).join("");
 }
-loadTemplates();
+const templatesReady = loadTemplates();
+
+// --- Resume/Edit a past paper (My Papers -> here via ?resume=<paper_id>) ---
+
+(async () => {
+  const resumeId = new URLSearchParams(location.search).get("resume");
+  if (!resumeId) return;
+  await templatesReady;
+  const { ok, data } = await apiGet(`/api/papers/${resumeId}`);
+  if (!ok) { alert("Couldn't load that paper — it may have been removed."); return; }
+
+  sessionId = data.id;
+  extraction = data.extraction;
+  sectionModes = extraction.sections.map(() => "structured");
+
+  const sel = document.getElementById("template");
+  sel.value = data.model_paper_id;
+  if (sel.value !== String(data.model_paper_id)) {
+    alert("That paper's template is no longer available — pick one to continue.");
+  }
+  showReview({
+    class_name: data.class_name,
+    subject: data.subject,
+    assessment_title: data.assessment_title,
+    marks_total: data.marks_total,
+  });
+})();
 
 function activeStep(id) {
   document.querySelectorAll(".step").forEach(s => s.classList.remove("active"));
@@ -318,12 +344,14 @@ function currentTemplate() {
   return templatesData.find(t => t.id === id) || {};
 }
 
-function showReview() {
+function showReview(saved) {
+  // `saved` carries a resumed paper's own previously-entered header values, which take
+  // priority over fresh extraction/template defaults (a first-time upload has no `saved`).
   const tpl = currentTemplate();
-  document.getElementById("class_name").value = extraction.class_name || "";
-  document.getElementById("subject").value = extraction.subject || "";
-  document.getElementById("assessment_title").value = tpl.default_assessment_title || "";
-  document.getElementById("marks_total").value = tpl.default_marks_total || 50;
+  document.getElementById("class_name").value = (saved && saved.class_name) || extraction.class_name || "";
+  document.getElementById("subject").value = (saved && saved.subject) || extraction.subject || "";
+  document.getElementById("assessment_title").value = (saved && saved.assessment_title) || tpl.default_assessment_title || "";
+  document.getElementById("marks_total").value = (saved && saved.marks_total) || tpl.default_marks_total || 50;
 
   renderSections(document.getElementById("sections"), extraction, sectionModes);
   loadLogoCard(tpl.school_id);
