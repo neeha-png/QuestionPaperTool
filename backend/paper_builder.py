@@ -113,6 +113,7 @@ class Section:
     marks: str
     questions: list = field(default_factory=list)  # list[Question]
     reference_table: Optional[list] = None  # 2D list[list[str]], a reference grid shown above the section's blanks
+    passage: Optional[str] = None  # a block of prose (e.g. a reading passage) shown above the section's blanks
 
 
 @dataclass
@@ -258,6 +259,19 @@ class PaperBuilder:
                 cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         self.doc.add_paragraph()
 
+    def _passage(self, text):
+        # A reading passage is flowing prose, not a grid of discrete cells — render it as
+        # a normal justified paragraph, not a table (a table-per-line was the bug this
+        # fixed: see PLAN.md/the extraction prompt for why a passage needs its own field
+        # instead of being forced through "reference_table").
+        if not text:
+            return
+        p = self.doc.add_paragraph()
+        p.paragraph_format.left_indent = Cm(0.6)
+        p.paragraph_format.space_after = Pt(8)
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p.add_run(text)
+
     def _plain_para(self, text, indent=Cm(0.6), with_answer_line=False, number=None):
         p = self.doc.add_paragraph()
         p.paragraph_format.left_indent = indent
@@ -311,6 +325,17 @@ class PaperBuilder:
             p.add_run(f"{i}. {q}\t(    )")
             lettered = "     ".join(f"({chr(97 + j)}) {opt}" for j, opt in enumerate(opts))
             self._plain_para(lettered, indent=Cm(1.0))
+
+    def _true_false_para(self, text):
+        # Same right-aligned "(    )" bracket as the MCQ answer blank, but no option
+        # list below and no leading number -- matches the convention this is always
+        # printed in (e.g. "Choose the correct answer... True or False").
+        p = self.doc.add_paragraph()
+        p.paragraph_format.left_indent = Cm(0.6)
+        p.paragraph_format.space_after = Pt(6)
+        p.paragraph_format.tab_stops.add_tab_stop(
+            self.usable_width - Cm(0.6), alignment=WD_TAB_ALIGNMENT.RIGHT)
+        p.add_run(f"{text}\t(    )")
 
     def _named_picture_row(self, label, icon_path):
         table = self.doc.add_table(rows=1, cols=2)
@@ -373,6 +398,8 @@ class PaperBuilder:
         self._build_header()
         for section in self.paper.sections:
             self._section_title(section.roman, section.title, section.marks)
+            if section.passage:
+                self._passage(section.passage)
             if section.reference_table:
                 self._reference_table(section.reference_table)
             for q in section.questions:
@@ -382,6 +409,9 @@ class PaperBuilder:
                 elif q.kind == "plain_with_lines":
                     for i, item in enumerate(q.items, start=1):
                         self._plain_para(item, with_answer_line=True, number=i)
+                elif q.kind == "true_false":
+                    for item in q.items:
+                        self._true_false_para(item)
                 elif q.kind == "two_col":
                     self._two_col_table(q.items)
                 elif q.kind == "match":

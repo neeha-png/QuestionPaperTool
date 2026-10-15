@@ -18,9 +18,10 @@ tpl_cfg = {
 fake_extraction = {
     "class_name": "2", "subject": "EVS",
     "sections": [
-        {"roman": "I", "title": "Answer the following questions:", "marks": "2x3=6M",
+        {"roman": "I", "title": "Read the passage and answer:", "marks": "2x3=6M",
          "needs_review": False, "review_note": None, "kind": "plain_with_lines",
-         "items": ["What is health?", "Name a healthy food."]},
+         "items": ["What is health?", "Name a healthy food."],
+         "passage": "Health is a state of complete physical, mental, and social well-being."},
         {"roman": "II", "title": "Choose the correct answer:", "marks": "2x1=2M",
          "needs_review": False, "review_note": None, "kind": "mcq",
          "items": [{"question": "Water is", "options": ["Solid", "Liquid", "Gas"]}]},
@@ -36,6 +37,9 @@ fake_extraction = {
          "items": ["hand", "a very specific never-sourced doohickey"]},
         {"roman": "VI", "title": "Reading:", "marks": "5M",
          "needs_review": False, "review_note": None, "kind": "heading_only", "items": None},
+        {"roman": "VII", "title": "State whether true or false:", "marks": "2x1=2M",
+         "needs_review": False, "review_note": None, "kind": "true_false",
+         "items": ["The sun rises in the west.", "Water boils at 100 degrees Celsius."]},
     ],
 }
 
@@ -56,4 +60,9 @@ from docx import Document
 d = Document(out_path)
 texts = [p.text for p in d.paragraphs if p.text.strip()]
 assert any("doohickey" in t for t in texts), "missing-icon label not surfaced in output"
+assert any("well-being" in t for t in texts), "passage text not rendered as a paragraph"
+assert not any("well-being" in c.text for t in d.tables for row in t.rows for c in row.cells), \
+    "passage must render as a paragraph, not get pulled into a table"
+assert any(t == "The sun rises in the west.\t(    )" for t in texts), \
+    "true_false item missing its trailing answer bracket"
 print("PASSED")

@@ -59,7 +59,13 @@ function previewSectionHtml(section) {
       <span>${escapePreview(section.roman)}. ${escapePreview(section.title)}</span>
       <span>(${escapePreview(section.marks)})</span>
     </div>`;
-  return title + previewReferenceTableHtml(section.reference_table) + previewBodyHtml(section);
+  return title + previewPassageHtml(section.passage) + previewReferenceTableHtml(section.reference_table) + previewBodyHtml(section);
+}
+
+function previewPassageHtml(text) {
+  // Mirrors paper_builder.py's _passage(): flowing prose, not a table of one line per row.
+  if (!text) return "";
+  return `<p style="text-align:justify; margin:0 0 10px;">${escapePreview(text)}</p>`;
 }
 
 function previewReferenceTableHtml(grid) {
@@ -82,6 +88,16 @@ function previewBodyHtml(section) {
     const rows = (items || []).map((text, i) => `
       <div style="padding:4px 0; ${kind === "plain_with_lines" ? "border-bottom:1px solid var(--border); margin-bottom:10px;" : ""}">
         ${i + 1}. ${escapePreview(text)}
+      </div>`).join("");
+    return `<div>${rows}</div>`;
+  }
+
+  if (kind === "true_false") {
+    // Mirrors paper_builder.py's _true_false_para(): bracket flush right, no number.
+    const rows = (items || []).map((text) => `
+      <div style="display:flex; justify-content:space-between; gap:10px; padding:4px 0;">
+        <span>${escapePreview(text)}</span>
+        <span>(&nbsp;&nbsp;&nbsp;&nbsp;)</span>
       </div>`).join("");
     return `<div>${rows}</div>`;
   }

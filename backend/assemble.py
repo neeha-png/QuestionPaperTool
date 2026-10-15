@@ -69,7 +69,7 @@ def assemble_paper(extraction_json: dict, template_cfg: dict, class_name: str, s
         items = s.get("items")
         questions = []
 
-        if kind in ("plain", "plain_with_lines"):
+        if kind in ("plain", "plain_with_lines", "true_false"):
             questions.append(Question(kind=kind, items=items))
 
         elif kind == "two_col":
@@ -149,6 +149,7 @@ def assemble_paper(extraction_json: dict, template_cfg: dict, class_name: str, s
         sections.append(Section(
             roman=s["roman"], title=s["title"], marks=s.get("marks") or "", questions=questions,
             reference_table=s.get("reference_table") or None,
+            passage=s.get("passage") or None,
         ))
 
     paper = Paper(template=template, meta=meta, sections=sections)

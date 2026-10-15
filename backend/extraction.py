@@ -41,6 +41,14 @@ Rules, learned from real papers:
   transcribing it — "review_note" is for flagging uncertainty, not for holding content
   the student needs to see. Omit "reference_table" (or set it null) for sections that
   don't have one.
+- Some sections open with a block of flowing prose the student reads before answering —
+  a reading passage, a short story, a paragraph of facts the questions are about (e.g.
+  "Read the passage and answer the following questions"). Transcribe this as "passage": a
+  single string of plain prose, as a field on that section alongside "items" — never as
+  "reference_table" (a passage is prose, not a grid of discrete cells, and rendering it as
+  a table is wrong) and never dropped/omitted just because it's not a question itself.
+  Omit "passage" (or set it null) for sections that don't open with one. A section can
+  have "passage", "reference_table", neither, but never needs both.
 - Classify every question block into one "kind":
   - "plain": short-answer questions, numbered, no answer line needed in the output —
     also use this when a blank is already written inline inside the given text itself
@@ -53,10 +61,18 @@ Rules, learned from real papers:
     rearrange puzzle, which needs somewhere to write the unscrambled answer). Do not use
     this for an item that already contains its own inline blank/gap — that's "plain"
     above.
-  - For "plain", "plain_with_lines", and "mcq" (below): give the question text only —
-    strip any numbering/lettering the teacher wrote by hand (e.g. "1.", "(1)", "a)") from
-    the start of the item. The renderer adds its own numbering consistently; a number
-    baked into the transcribed text would double up with it.
+  - "true_false": a "state whether true or false" / "choose the correct answer: yes or
+    no" style statement that needs a blank answer bracket at the END of its line — give
+    just the bare statement text, no bracket and no number. Do NOT classify this as
+    "plain" — even though the item has nowhere to write an answer inline, it is not a
+    free-form short answer, and the renderer's own bracket must sit flush at the line's
+    right margin the same way "mcq" below does, not wherever a handwritten "( )" happened
+    to fall in the original photo.
+  - For "plain", "plain_with_lines", "true_false", and "mcq" (above/below): give the
+    question text only — strip any numbering/lettering/bracket the teacher wrote by hand
+    (e.g. "1.", "(1)", "a)", a trailing "(   )") from the item. The renderer adds its own
+    numbering and brackets consistently; anything baked into the transcribed text would
+    double up with it.
   - "two_col": a short list of fill-in-the-blank items naturally laid out in two columns
     (e.g. countable/uncountable nouns, antonyms) — give items as a flat list in reading
     order; the renderer handles the two-column layout
@@ -119,7 +135,8 @@ Respond with ONLY valid JSON (no markdown fencing, no prose before or after), ma
       "needs_review": bool, "review_note": str | null,
       "kind": str,
       "items": <shape depends on kind, see above>,
-      "reference_table": [[str, ...], ...] | null
+      "reference_table": [[str, ...], ...] | null,
+      "passage": str | null
     }
   ]
 }

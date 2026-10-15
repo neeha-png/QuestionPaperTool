@@ -78,6 +78,11 @@
         <input type="file" id="photos" multiple accept="image/*" hidden>
       </div>
       <ul id="photo-list"></ul>
+      <div class="note" style="margin-top:10px;">
+        <span style="color:var(--warning); font-weight:700;">💡</span>
+        <div>For the clearest reading, write on plain white paper (not lined, graph, or colored
+          pages) and photograph it flat, in good light, with no shadows or glare.</div>
+      </div>
     </div>
     <div>
       <label>Template</label>
@@ -226,10 +231,10 @@
 
 </div>
 
-<script src="/shared/api.js?v=2"></script>
-<script src="/shared/mascot.js?v=2"></script>
-<script src="/shared/review_editor.js?v=2"></script>
-<script src="/shared/preview.js?v=2"></script>
+<script src="/shared/api.js?v=3"></script>
+<script src="/shared/mascot.js?v=3"></script>
+<script src="/shared/review_editor.js?v=3"></script>
+<script src="/shared/preview.js?v=3"></script>
 <script>
 let sessionId = null;
 let extraction = null;
@@ -429,6 +434,7 @@ function commitAnyRawSections() {
       const parsed = JSON.parse(ta.value);
       extraction.sections[i].items = parsed.items;
       if ("reference_table" in parsed) extraction.sections[i].reference_table = parsed.reference_table;
+      if ("passage" in parsed) extraction.sections[i].passage = parsed.passage;
     }
     catch (e) { alert(`Section ${extraction.sections[i].roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`); throw e; }
   }

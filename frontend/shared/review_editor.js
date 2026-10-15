@@ -349,6 +349,7 @@ function wireDiagram(bodyEl, items, rerender) {
 const KIND_EDITORS = {
   plain: { render: renderPlainList, wire: wirePlainList },
   plain_with_lines: { render: renderPlainList, wire: wirePlainList },
+  true_false: { render: renderPlainList, wire: wirePlainList },
   two_col: { render: renderPlainList, wire: wirePlainList },
   match: { render: renderMatch, wire: wireMatch },
   mcq: { render: renderMcq, wire: wireMcq },
@@ -364,7 +365,7 @@ function escapeAttr(s) {
 function ensureItemsShape(kind, items) {
   if (kind === "match") return items && typeof items === "object" ? items : { left: [], right: [] };
   if (kind === "diagram") return items && typeof items === "object" ? items : { shape: "radial", center_or_root: "", branches: ["", "", "", ""] };
-  if (["plain", "plain_with_lines", "two_col", "named_picture"].includes(kind)) return Array.isArray(items) ? items : [];
+  if (["plain", "plain_with_lines", "true_false", "two_col", "named_picture"].includes(kind)) return Array.isArray(items) ? items : [];
   if (["mcq", "picture_fill_blank"].includes(kind)) return Array.isArray(items) ? items : [];
   return items;
 }
@@ -405,6 +406,10 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
       </div>
     </div>
     ${section.needs_review ? `<div class="note"><span style="color:var(--warning); font-weight:700;">⚠</span><div>${section.review_note || "Needs a look."}</div></div>` : ""}
+    <div style="margin:2px 0 4px;">
+      <label style="font-size:12px; color:var(--text-muted); font-weight:700;">Passage (optional)</label>
+      <textarea data-passage rows="3" placeholder="Reading passage shown above this section's questions, if any — leave blank if none.">${escapeAttr(section.passage || "")}</textarea>
+    </div>
     ${section.reference_table ? referenceTableHtml(section.reference_table) : ""}
   `;
 
@@ -412,6 +417,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
   if (mode === "raw") {
     const rawValue = { items: section.items === undefined ? null : section.items };
     if (section.reference_table) rawValue.reference_table = section.reference_table;
+    if (section.passage) rawValue.passage = section.passage;
     bodyHtml = `<textarea data-raw-json rows="8">${JSON.stringify(rawValue, null, 2)}</textarea>`;
   } else if (editor) {
     const items = ensureItemsShape(section.kind, section.items);
@@ -431,6 +437,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
   card.innerHTML = header + bodyHtml + footer;
 
   card.querySelector("[data-marks]").addEventListener("input", (e) => { section.marks = e.target.value; });
+  card.querySelector("[data-passage]").addEventListener("input", (e) => { section.passage = e.target.value || null; });
 
   const toggleBtn = card.querySelector('[data-action="toggle-raw"]');
   toggleBtn.addEventListener("click", () => {
@@ -440,6 +447,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
         const parsed = JSON.parse(raw);
         section.items = parsed.items;
         if ("reference_table" in parsed) section.reference_table = parsed.reference_table;
+        if ("passage" in parsed) section.passage = parsed.passage;
       } catch (e) {
         alert(`Section ${section.roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`);
         return;
