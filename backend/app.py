@@ -315,6 +315,17 @@ async def upload_icon(request: Request, term: str = Form(...), file: UploadFile 
     return {"term": term, "preview_url": f"/icon-assets/{filename}"}
 
 
+def _iso_utc(ts):
+    """SQLite's datetime('now') stores UTC but with no timezone marker (e.g.
+    "2026-10-15 13:35:34") -- sent to the browser as-is, JS's `new Date(...)` parses that
+    as LOCAL time instead of UTC, silently shifting every relative timestamp ("X ago") by
+    the viewer's own UTC offset. Make it an unambiguous UTC ISO string before it leaves
+    the server."""
+    if not ts:
+        return ts
+    return ts.replace(" ", "T") + "Z"
+
+
 @app.get("/api/papers")
 def list_papers(request: Request):
     conn = db.get_db()
@@ -339,8 +350,8 @@ def list_papers(request: Request):
             "assessment_title": r["assessment_title"],
             "marks_total": r["marks_total"],
             "download_url": f"/api/download/{r['id']}.docx" if r["generated_docx_path"] else None,
-            "created_at": r["created_at"],
-            "updated_at": r["updated_at"],
+            "created_at": _iso_utc(r["created_at"]),
+            "updated_at": _iso_utc(r["updated_at"]),
         }
         for r in rows
     ]
@@ -374,6 +385,36 @@ def get_paper(paper_id: str, request: Request):
         "marks_total": row["marks_total"],
         "extraction": json.loads(row["edited_json"] or row["extraction_json"]),
     }
+
+
+@app.delete("/api/papers/{paper_id}")
+def delete_paper(paper_id: str, request: Request):
+    """Deletes a paper permanently -- the "Delete" action in My Papers. Removes its
+    uploaded photos and any generated .docx/.pdf immediately rather than waiting for the
+    next startup's orphan sweep (_sweep_orphan_files), since a teacher who just asked to
+    delete something expects it gone now, not "eventually"."""
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to delete this paper.")
+        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if row is None or row["created_by_user_id"] != current_user["id"]:
+            raise HTTPException(status_code=404, detail="Unknown paper.")
+        conn.execute("DELETE FROM papers WHERE id = ?", (paper_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    if row["upload_dir"]:
+        shutil.rmtree(row["upload_dir"], ignore_errors=True)
+    if row["generated_docx_path"] and os.path.exists(row["generated_docx_path"]):
+        os.remove(row["generated_docx_path"])
+    pdf_path = os.path.join(GENERATED_DIR, f"{paper_id}.pdf")
+    if os.path.exists(pdf_path):
+        os.remove(pdf_path)
+
+    return {"ok": True}
 
 
 @app.get("/api/templates")
