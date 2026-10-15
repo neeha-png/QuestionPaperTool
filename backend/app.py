@@ -159,16 +159,31 @@ def signup(body: SignupRequest, response: Response):
         if existing:
             raise HTTPException(status_code=409, detail="An account with that email already exists.")
 
+        existing_school = None
         if body.mode == "create":
             if not body.school_name:
                 raise HTTPException(status_code=400, detail="school_name is required to create a school.")
-            slug = body.school_name.strip().lower().replace(" ", "-")
-            cur = conn.execute(
-                "INSERT INTO schools (slug, school_name, logo_path, created_by) VALUES (?,?,?,NULL)",
-                (f"{slug}-{uuid.uuid4().hex[:6]}", body.school_name, ""),
-            )
-            school_id = cur.lastrowid
-            role = "admin"
+            school_name = body.school_name.strip().upper()
+            if not school_name:
+                raise HTTPException(status_code=400, detail="school_name is required to create a school.")
+            # A case-insensitive match means this "new" school is really one that already
+            # exists (e.g. the dropdown has "JOHNSON KIDS SCHOOL" but someone typed "johnson
+            # kids school" into "Other" instead of picking it) -- join that one instead of
+            # creating a duplicate with a different slug.
+            existing_school = conn.execute(
+                "SELECT id FROM schools WHERE school_name = ? COLLATE NOCASE", (school_name,)
+            ).fetchone()
+            if existing_school:
+                school_id = existing_school["id"]
+                role = "teacher"
+            else:
+                slug = re.sub(r"[^a-z0-9]+", "-", school_name.lower()).strip("-") or "school"
+                cur = conn.execute(
+                    "INSERT INTO schools (slug, school_name, logo_path, created_by) VALUES (?,?,?,NULL)",
+                    (f"{slug}-{uuid.uuid4().hex[:6]}", school_name, ""),
+                )
+                school_id = cur.lastrowid
+                role = "admin"
         elif body.mode == "join":
             if not body.school_id:
                 raise HTTPException(status_code=400, detail="school_id is required to join a school.")
@@ -185,7 +200,7 @@ def signup(body: SignupRequest, response: Response):
             (body.email, auth.hash_password(body.password), body.display_name or body.email, school_id, role),
         )
         user_id = cur.lastrowid
-        if body.mode == "create":
+        if body.mode == "create" and not existing_school:
             conn.execute("UPDATE schools SET created_by = ? WHERE id = ?", (user_id, school_id))
 
         token = auth.new_session_token()
