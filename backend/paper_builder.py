@@ -258,11 +258,11 @@ class PaperBuilder:
                 cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         self.doc.add_paragraph()
 
-    def _plain_para(self, text, indent=Cm(0.6), with_answer_line=False):
+    def _plain_para(self, text, indent=Cm(0.6), with_answer_line=False, number=None):
         p = self.doc.add_paragraph()
         p.paragraph_format.left_indent = indent
         p.paragraph_format.space_after = Pt(6)
-        p.add_run(text)
+        p.add_run(f"{number}. {text}" if number is not None else text)
         if with_answer_line:
             lp = self.doc.add_paragraph()
             lp.paragraph_format.left_indent = indent
@@ -302,14 +302,15 @@ class PaperBuilder:
 
     def _mcq_block(self, items):
         # items: list of (question_text, [options])
-        for q, opts in items:
+        for i, (q, opts) in enumerate(items, start=1):
             p = self.doc.add_paragraph()
             p.paragraph_format.left_indent = Cm(0.6)
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.tab_stops.add_tab_stop(
                 self.usable_width - Cm(0.6), alignment=WD_TAB_ALIGNMENT.RIGHT)
-            p.add_run(f"{q}\t(    )")
-            self._plain_para("     ".join(opts), indent=Cm(1.0))
+            p.add_run(f"{i}. {q}\t(    )")
+            lettered = "     ".join(f"({chr(97 + j)}) {opt}" for j, opt in enumerate(opts))
+            self._plain_para(lettered, indent=Cm(1.0))
 
     def _named_picture_row(self, label, icon_path):
         table = self.doc.add_table(rows=1, cols=2)
@@ -376,11 +377,11 @@ class PaperBuilder:
                 self._reference_table(section.reference_table)
             for q in section.questions:
                 if q.kind == "plain":
-                    for item in q.items:
-                        self._plain_para(item, with_answer_line=False)
+                    for i, item in enumerate(q.items, start=1):
+                        self._plain_para(item, with_answer_line=False, number=i)
                 elif q.kind == "plain_with_lines":
-                    for item in q.items:
-                        self._plain_para(item, with_answer_line=True)
+                    for i, item in enumerate(q.items, start=1):
+                        self._plain_para(item, with_answer_line=True, number=i)
                 elif q.kind == "two_col":
                     self._two_col_table(q.items)
                 elif q.kind == "match":

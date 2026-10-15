@@ -15,6 +15,7 @@ public "try before you commit" funnel).
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import uuid
@@ -24,13 +25,14 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request, Response, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 from pydantic import BaseModel
 
 import auth
 import db
 from extraction import extract_paper, extract_pattern
 from assemble import assemble_paper
-from diagrams import lookup_icon
+from diagrams import lookup_icon, register_icon, ICONS_DIR
 from paper_builder import PaperBuilder
 
 load_dotenv()
@@ -262,6 +264,40 @@ def icon_lookup(term: str):
     if path is None:
         return {"found": False, "preview_url": None}
     return {"found": True, "preview_url": f"/icon-assets/{os.path.basename(path)}"}
+
+
+@app.post("/api/icons")
+async def upload_icon(request: Request, term: str = Form(...), file: UploadFile = File(...)):
+    """Lets a teacher contribute a missing icon straight from the review editor instead
+    of leaving a permanent blank placeholder -- the incremental icon library (see
+    diagrams.py) only grows when a real paper actually needs a term it doesn't have yet.
+    Requires login (same loose trust model as the rest of the school-sharing design)."""
+    term = term.strip()
+    if not term:
+        raise HTTPException(status_code=400, detail="Missing a term for this icon.")
+    if not (file.content_type or "").startswith("image/"):
+        raise HTTPException(status_code=400, detail="Icon must be an image file.")
+
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+    finally:
+        conn.close()
+    if current_user is None:
+        raise HTTPException(status_code=401, detail="Sign in to add an icon.")
+
+    try:
+        image = Image.open(file.file).convert("RGBA")
+    except Exception:
+        raise HTTPException(status_code=400, detail="That doesn't look like a valid image.")
+
+    image.thumbnail((512, 512))
+    slug = re.sub(r"[^a-z0-9]+", "_", term.lower()).strip("_") or "icon"
+    filename = f"user_{slug}_{uuid.uuid4().hex[:8]}.png"
+    image.save(os.path.join(ICONS_DIR, filename), "PNG")
+
+    register_icon(term, filename)
+    return {"term": term, "preview_url": f"/icon-assets/{filename}"}
 
 
 @app.get("/api/papers")

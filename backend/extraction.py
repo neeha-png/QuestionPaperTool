@@ -49,13 +49,21 @@ Rules, learned from real papers:
     the inline gap already is the answer space.
   - "plain_with_lines": short-answer questions that need a brand-new blank writing line
     added below each item, because the item has nowhere to write an answer inline (e.g.
-    a question that must be answered in a full sentence). Do not use this for an item
-    that already contains its own inline blank/gap — that's "plain" above.
+    a question that must be answered in a full sentence, or a word-unscramble/word-
+    rearrange puzzle, which needs somewhere to write the unscrambled answer). Do not use
+    this for an item that already contains its own inline blank/gap — that's "plain"
+    above.
+  - For "plain", "plain_with_lines", and "mcq" (below): give the question text only —
+    strip any numbering/lettering the teacher wrote by hand (e.g. "1.", "(1)", "a)") from
+    the start of the item. The renderer adds its own numbering consistently; a number
+    baked into the transcribed text would double up with it.
   - "two_col": a short list of fill-in-the-blank items naturally laid out in two columns
     (e.g. countable/uncountable nouns, antonyms) — give items as a flat list in reading
     order; the renderer handles the two-column layout
   - "match": a match-the-following exercise — give as {"left": [...], "right": [...]}
-  - "mcq": multiple choice — give as a list of {"question": str, "options": [str, ...]}
+  - "mcq": multiple choice — give as a list of {"question": str, "options": [str, ...]}.
+    Strip any option lettering the teacher already wrote (e.g. "A)", "a.") — give the bare
+    option text; the renderer adds its own (a)/(b)/(c) lettering.
   - "named_picture": "name the following pictures" style, one or more items each needing
     a small icon the student labels — give a list of plain-English search terms (e.g.
     "igloo", "chili pepper"), one per item, NOT attempted transcriptions of a drawing.

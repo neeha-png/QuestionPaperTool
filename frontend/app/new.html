@@ -21,6 +21,14 @@
   .step.active { display: flex; flex-direction: column; gap: 20px; }
   .section-flag { display: flex; gap: 10px; align-items: flex-start; }
   .missing-list { font-size: 13px; color: #7A5A12; }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    animation: spin 0.7s linear infinite; vertical-align: -2px;
+  }
+  .btn-primary .spinner { border-color: rgba(255,255,255,0.4); border-top-color: #fff; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #status { display: flex; align-items: center; gap: 8px; }
 </style>
 </head>
 <body>
@@ -218,10 +226,10 @@
 
 </div>
 
-<script src="/shared/api.js"></script>
-<script src="/shared/mascot.js"></script>
-<script src="/shared/review_editor.js"></script>
-<script src="/shared/preview.js"></script>
+<script src="/shared/api.js?v=2"></script>
+<script src="/shared/mascot.js?v=2"></script>
+<script src="/shared/review_editor.js?v=2"></script>
+<script src="/shared/preview.js?v=2"></script>
 <script>
 let sessionId = null;
 let extraction = null;
@@ -279,14 +287,19 @@ document.getElementById("btn-upload").addEventListener("click", async () => {
   if (!document.getElementById("template").value) { alert("Pick a template first."); return; }
   const status = document.getElementById("status");
   const errorEl = document.getElementById("upload-error");
+  const uploadBtn = document.getElementById("btn-upload");
   errorEl.style.display = "none";
-  status.textContent = "Reading photos… this can take a moment.";
+  status.innerHTML = `<span class="spinner"></span> Reading photos… this can take a moment.`;
+  uploadBtn.disabled = true;
+  uploadBtn.textContent = "Reading…";
 
   const fd = new FormData();
   fd.append("template_name", document.getElementById("template").value);
   for (const f of selectedFiles) fd.append("files", f);
 
   const { ok, data } = await apiPostForm("/api/upload", fd);
+  uploadBtn.disabled = false;
+  uploadBtn.textContent = "Upload & Read";
   if (!ok) {
     status.textContent = "";
     errorEl.textContent = apiErrorMessage(data);
@@ -411,7 +424,7 @@ async function doGenerate() {
   errorEl.style.display = "none";
   signinEl.style.display = "none";
   genBtn.disabled = true;
-  genBtn.textContent = "Generating…";
+  genBtn.innerHTML = `<span class="spinner"></span> Generating…`;
 
   const { ok, status, data } = await apiPostForm("/api/generate", fd);
   genBtn.disabled = false;

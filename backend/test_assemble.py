@@ -20,10 +20,10 @@ fake_extraction = {
     "sections": [
         {"roman": "I", "title": "Answer the following questions:", "marks": "2x3=6M",
          "needs_review": False, "review_note": None, "kind": "plain_with_lines",
-         "items": ["1. What is health?", "2. Name a healthy food."]},
+         "items": ["What is health?", "Name a healthy food."]},
         {"roman": "II", "title": "Choose the correct answer:", "marks": "2x1=2M",
          "needs_review": False, "review_note": None, "kind": "mcq",
-         "items": [{"question": "1. Water is", "options": ["(a) Solid", "(b) Liquid", "(c) Gas"]}]},
+         "items": [{"question": "Water is", "options": ["Solid", "Liquid", "Gas"]}]},
         {"roman": "III", "title": "Match the following:", "marks": "2M",
          "needs_review": False, "review_note": None, "kind": "match",
          "items": {"left": ["1. Cow", "2. Hen"], "right": ["a. Milk", "b. Egg"]}},

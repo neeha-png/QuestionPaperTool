@@ -19,13 +19,45 @@ async function lookupIconPreview(term) {
 
 function iconThumbHtml(found, previewUrl) {
   if (found) return `<img src="${previewUrl}" alt="">`;
-  return `NO<br>ICON`;
+  return `+<br>ADD`;
 }
 
 async function refreshIconThumb(thumbEl, term) {
   const { found, preview_url } = await lookupIconPreview(term);
   thumbEl.classList.toggle("missing", !found);
   thumbEl.innerHTML = iconThumbHtml(found, preview_url);
+}
+
+// Uploads a picture for `term` straight from the review editor, so a missing icon never
+// has to stay a permanent blank placeholder — see POST /api/icons in app.py.
+async function uploadIcon(term, file) {
+  const fd = new FormData();
+  fd.append("term", term);
+  fd.append("file", file);
+  const { ok, data } = await apiPostForm("/api/icons", fd);
+  if (ok) {
+    ICON_LOOKUP_CACHE.set(term.trim().toLowerCase(), { found: true, preview_url: data.preview_url });
+  }
+  return ok;
+}
+
+// Wires a thumb + its hidden file input so clicking the thumb lets the teacher add or
+// replace that term's icon on the spot. Shared by named_picture and picture_fill_blank.
+function wireIconUpload(thumb, fileInput, getTerm) {
+  thumb.addEventListener("click", () => {
+    if (!getTerm().trim()) { alert("Type a term for this picture first."); return; }
+    fileInput.click();
+  });
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    const term = getTerm();
+    if (!file || !term.trim()) return;
+    thumb.innerHTML = "…";
+    const ok = await uploadIcon(term, file);
+    if (!ok) alert("Couldn't upload that icon — sign in first, or try a different image.");
+    refreshIconThumb(thumb, term);
+  });
 }
 
 // --- shared small-list helpers (plain / plain_with_lines / two_col / named_picture) ---
@@ -151,7 +183,8 @@ function wireMcq(bodyEl, items, rerender) {
 function renderNamedPicture(items) {
   const rows = (items || []).map((term, i) => `
     <div class="editor-row" data-row="${i}">
-      <div class="icon-thumb missing" data-thumb>…</div>
+      <div class="icon-thumb missing" data-thumb title="Click to upload or replace this icon">…</div>
+      <input type="file" accept="image/*" data-icon-file hidden>
       <input type="text" value="${escapeAttr(term)}" data-field="term" placeholder="e.g. igloo">
       <button type="button" class="x-btn" data-action="remove">✕</button>
     </div>`).join("");
@@ -167,6 +200,7 @@ function wireNamedPicture(bodyEl, items, rerender) {
     refreshIconThumb(thumb, input.value);
     input.addEventListener("input", () => { items[i] = input.value; });
     input.addEventListener("change", () => refreshIconThumb(thumb, input.value));
+    wireIconUpload(thumb, row.querySelector("[data-icon-file]"), () => input.value);
   });
   bodyEl.querySelectorAll('[data-action="remove"]').forEach(btn => {
     btn.addEventListener("click", () => { items.splice(+btn.closest("[data-row]").dataset.row, 1); rerender(); });
@@ -180,7 +214,8 @@ function wireNamedPicture(bodyEl, items, rerender) {
 function renderPictureFillBlank(items) {
   const rows = (items || []).map((it, i) => `
     <div class="editor-row" data-row="${i}" style="align-items:flex-start;">
-      <div class="icon-thumb missing" data-thumb>…</div>
+      <div class="icon-thumb missing" data-thumb title="Click to upload or replace this icon">…</div>
+      <input type="file" accept="image/*" data-icon-file hidden>
       <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
         <input type="text" value="${escapeAttr(it.term || "")}" data-field="term" placeholder="picture term, e.g. bell">
         <div style="display:flex; gap:8px;">
@@ -202,6 +237,7 @@ function wirePictureFillBlank(bodyEl, items, rerender) {
     refreshIconThumb(thumb, termInput.value);
     termInput.addEventListener("input", () => { items[i].term = termInput.value; });
     termInput.addEventListener("change", () => refreshIconThumb(thumb, termInput.value));
+    wireIconUpload(thumb, row.querySelector("[data-icon-file]"), () => termInput.value);
     row.querySelector('[data-field="before"]').addEventListener("input", (e) => { items[i].before = e.target.value; });
     row.querySelector('[data-field="after"]').addEventListener("input", (e) => { items[i].after = e.target.value; });
   });

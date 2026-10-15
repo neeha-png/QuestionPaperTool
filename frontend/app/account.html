@@ -29,6 +29,13 @@
   #mp-file-list { list-style: none; padding: 0; margin: 0.6rem 0 0; display: flex; flex-direction: column; gap: 6px; }
   #mp-file-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; background: #fff; }
   #mp-file-list button { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0.3rem; margin: 0; }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    animation: spin 0.7s linear infinite; vertical-align: -2px;
+  }
+  .btn-primary .spinner { border-color: rgba(255,255,255,0.4); border-top-color: #fff; }
+  @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -141,8 +148,8 @@
   </div>
 </div>
 
-<script src="/shared/api.js"></script>
-<script src="/shared/mascot.js"></script>
+<script src="/shared/api.js?v=2"></script>
+<script src="/shared/mascot.js?v=2"></script>
 <script>
 let me = null;
 let mpFiles = [];
@@ -255,7 +262,7 @@ document.getElementById("btn-analyze-mp").addEventListener("click", async () => 
   if (!mpFiles.length) { errEl.textContent = "Add at least one photo or a PDF first."; errEl.style.display = "block"; return; }
 
   btn.disabled = true;
-  btn.textContent = "Reading format…";
+  btn.innerHTML = `<span class="spinner"></span> Reading format…`;
   const fd = new FormData();
   for (const f of mpFiles) fd.append("files", f);
   const { ok, data } = await apiPostForm("/api/model_papers/analyze", fd);

@@ -151,6 +151,7 @@ label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
   width: 48px; height: 48px; border-radius: var(--radius-sm); flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
   background: var(--accent-soft); font-size: 9px; color: var(--warning); text-align: center; font-weight: 700;
+  cursor: pointer;
 }
 .icon-thumb.missing { background: #fff; border: 1.5px dashed var(--warning); }
 .icon-thumb img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
