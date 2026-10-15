@@ -15,8 +15,19 @@
   .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hover); }
   .link-btn { background: none; border: none; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0; margin: 0; font-size: inherit; font-family: inherit; }
   #photo-list { list-style: none; padding: 0; margin: 0.6rem 0 0; display: flex; flex-direction: column; gap: 6px; }
-  #photo-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; background: #fff; }
-  #photo-list button { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0.3rem; margin: 0; }
+  #photo-list li {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; background: #fff;
+    touch-action: none; user-select: none;
+  }
+  #photo-list .drag-handle { color: var(--text-muted); font-size: 15px; cursor: grab; line-height: 1; flex-shrink: 0; }
+  #photo-list .photo-name { flex: 1; }
+  #photo-list li.photo-drag-source { opacity: 0.35; }
+  #photo-list button { background: none; border: none; color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0.3rem; margin: 0; flex-shrink: 0; }
+  .photo-drag-ghost {
+    position: fixed; z-index: 10000; pointer-events: none; opacity: 0.92;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25); border-radius: var(--radius-sm);
+  }
   .step { display: none; }
   .step.active { display: flex; flex-direction: column; gap: 20px; }
   .section-flag { display: flex; gap: 10px; align-items: flex-start; }
@@ -324,9 +335,92 @@ function addFiles(fileList) { for (const f of fileList) selectedFiles.push(f); r
 function removeFile(idx) { selectedFiles.splice(idx, 1); renderPhotoList(); }
 function renderPhotoList() {
   photoList.innerHTML = selectedFiles.map((f, i) =>
-    `<li>${i + 1}. ${f.name} <button type="button" data-idx="${i}" title="Remove">&times;</button></li>`
+    `<li data-idx="${i}">
+       <span class="drag-handle" title="Press and hold to reorder">⠿⠿</span>
+       <span class="photo-name">${i + 1}. ${f.name}</span>
+       <button type="button" data-idx="${i}" title="Remove">&times;</button>
+     </li>`
   ).join("");
   photoList.querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => removeFile(parseInt(btn.dataset.idx, 10))));
+  photoList.querySelectorAll("li").forEach(li => li.addEventListener("pointerdown", onPhotoPointerDown));
+}
+
+// Reorder photos by long-press + drag (not a plain drag, since a short touch/click on a
+// phone is normally a scroll or a tap -- a hold distinguishes "I mean to drag this" from
+// that). Uses a position:fixed ghost that follows the pointer directly, while the real
+// list re-renders normally underneath on each swap, rather than animating the dragged
+// element's own DOM node in place (mixing a live transform with live re-renders of the
+// same node is what actually gets janky — a detached ghost sidesteps that entirely).
+const LONG_PRESS_MS = 350;
+const DRAG_CANCEL_PX = 10;
+
+function onPhotoPointerDown(e) {
+  if (e.target.closest("button")) return;
+  const li = e.currentTarget;
+  const downX = e.clientX, downY = e.clientY;
+  let longPressTimer = setTimeout(() => startPhotoDrag(li, e), LONG_PRESS_MS);
+
+  const cancelIfMoved = (ev) => {
+    if (Math.abs(ev.clientX - downX) > DRAG_CANCEL_PX || Math.abs(ev.clientY - downY) > DRAG_CANCEL_PX) {
+      clearTimeout(longPressTimer);
+      cleanup();
+    }
+  };
+  const cleanup = () => {
+    document.removeEventListener("pointermove", cancelIfMoved);
+    document.removeEventListener("pointerup", cleanup);
+  };
+  document.addEventListener("pointermove", cancelIfMoved);
+  document.addEventListener("pointerup", cleanup);
+}
+
+function startPhotoDrag(li, downEvent) {
+  let fromIndex = parseInt(li.dataset.idx, 10);
+  const rect = li.getBoundingClientRect();
+  const offsetX = downEvent.clientX - rect.left;
+  const offsetY = downEvent.clientY - rect.top;
+
+  const ghost = li.cloneNode(true);
+  ghost.classList.add("photo-drag-ghost");
+  ghost.style.width = rect.width + "px";
+  ghost.style.left = rect.left + "px";
+  ghost.style.top = rect.top + "px";
+  document.body.appendChild(ghost);
+
+  const markSource = () => {
+    photoList.querySelectorAll("li").forEach(el => el.classList.remove("photo-drag-source"));
+    const el = photoList.querySelector(`li[data-idx="${fromIndex}"]`);
+    if (el) el.classList.add("photo-drag-source");
+  };
+  markSource();
+
+  function onMove(e) {
+    ghost.style.left = (e.clientX - offsetX) + "px";
+    ghost.style.top = (e.clientY - offsetY) + "px";
+
+    for (const item of photoList.querySelectorAll("li")) {
+      const itemIdx = parseInt(item.dataset.idx, 10);
+      if (itemIdx === fromIndex) continue;
+      const r = item.getBoundingClientRect();
+      const mid = r.top + r.height / 2;
+      if ((e.clientY < mid && itemIdx < fromIndex) || (e.clientY > mid && itemIdx > fromIndex)) {
+        const [moved] = selectedFiles.splice(fromIndex, 1);
+        selectedFiles.splice(itemIdx, 0, moved);
+        fromIndex = itemIdx;
+        renderPhotoList();
+        markSource();
+        break;
+      }
+    }
+  }
+  function onUp() {
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("pointerup", onUp);
+    ghost.remove();
+    photoList.querySelectorAll("li").forEach(el => el.classList.remove("photo-drag-source"));
+  }
+  document.addEventListener("pointermove", onMove);
+  document.addEventListener("pointerup", onUp, { once: true });
 }
 
 document.getElementById("btn-upload").addEventListener("click", async () => {

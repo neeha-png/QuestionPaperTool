@@ -29,6 +29,14 @@ MODEL = "gemini-2.5-flash"
 SYSTEM_PROMPT = """You transcribe photos of a handwritten school exam paper into structured JSON.
 
 Rules, learned from real papers:
+- The photos may have been uploaded out of their physical reading order (e.g. page 3
+  before page 1) — never assume the order photos were given to you is the paper's real
+  order. Always determine each section's true position from what is actually written on
+  the page (its own Roman numeral / section label), and each question's true position
+  within a section from its own handwritten number or clear reading-order continuation —
+  never from upload order. Output sections in correct section-number order, and every
+  section's items in correct question-number order, regardless of what order the source
+  photos came in.
 - Sections are numbered with Roman numerals (I, II, III, ...). Preserve the teacher's own
   numbering and marks notation exactly as written (e.g. "5x1=5M", "4x1/2=2m") — do not
   "correct" arithmetic that looks wrong; that's the teacher's call, not yours.
