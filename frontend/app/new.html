@@ -231,10 +231,10 @@
 
 </div>
 
-<script src="/shared/api.js?v=5"></script>
-<script src="/shared/mascot.js?v=5"></script>
-<script src="/shared/review_editor.js?v=5"></script>
-<script src="/shared/preview.js?v=5"></script>
+<script src="/shared/api.js?v=6"></script>
+<script src="/shared/mascot.js?v=6"></script>
+<script src="/shared/review_editor.js?v=6"></script>
+<script src="/shared/preview.js?v=6"></script>
 <script>
 let sessionId = null;
 let extraction = null;
@@ -292,6 +292,22 @@ function activeStep(id) {
   document.querySelectorAll(".step").forEach(s => s.classList.remove("active"));
   document.getElementById(id).classList.add("active");
 }
+
+// The wizard is one physical page/URL for all 4 steps, so the browser's own
+// back/forward buttons have no history entries of their own to move between --
+// without this, pressing back navigates to whatever page came before new.html
+// entirely (a real reload), wiping selectedFiles/extraction/sessionId. Pushing a
+// history entry per step and intercepting popstate makes the browser's back/forward
+// buttons move between steps in place, the same way the in-app "Previous step"
+// buttons already do, instead of losing everything.
+function goToStep(id) {
+  history.pushState({ step: id }, "");
+  activeStep(id);
+}
+window.addEventListener("popstate", (e) => {
+  activeStep((e.state && e.state.step) || "step-upload");
+});
+history.replaceState({ step: "step-upload" }, "");
 
 const dropzone = document.getElementById("dropzone");
 const fileInput = document.getElementById("photos");
@@ -361,7 +377,7 @@ function showReview(saved) {
   renderSections(document.getElementById("sections"), extraction, sectionModes);
   loadLogoCard(tpl.school_id);
 
-  activeStep("step-review");
+  goToStep("step-review");
 }
 
 // --- School logo card ---
@@ -416,10 +432,10 @@ document.getElementById("btn-to-preview").addEventListener("click", () => {
     marks_total: document.getElementById("marks_total").value,
   };
   renderPreviewDoc(document.getElementById("preview-doc"), extraction, header);
-  activeStep("step-preview");
+  goToStep("step-preview");
 });
-document.getElementById("btn-back-to-review").addEventListener("click", () => activeStep("step-review"));
-document.getElementById("btn-back-to-upload").addEventListener("click", () => activeStep("step-upload"));
+document.getElementById("btn-back-to-review").addEventListener("click", () => goToStep("step-review"));
+document.getElementById("btn-back-to-upload").addEventListener("click", () => goToStep("step-upload"));
 
 function commitAnyRawSections() {
   // Any section still showing its raw-JSON escape hatch hasn't committed that text back
@@ -489,7 +505,7 @@ async function doGenerate() {
       `</ul></div>`
     : "";
 
-  activeStep("step-download");
+  goToStep("step-download");
 }
 
 document.getElementById("download-pdf").addEventListener("click", async (e) => {
