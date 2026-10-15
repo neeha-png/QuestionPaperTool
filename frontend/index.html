@@ -36,6 +36,11 @@
         </div>
         <span class="topnav-name">PaperCraft</span>
       </a>
+      <div class="topnav-links" id="nav-links" style="display:none;">
+        <a href="/app/papers.html">My Papers</a>
+        <a href="/app/new.html">New Paper</a>
+        <a href="/app/account.html">Account</a>
+      </div>
     </div>
     <div class="topnav-user" id="nav-user"></div>
   </div>
@@ -126,7 +131,11 @@
 <script src="/shared/api.js?v=2"></script>
 <script src="/shared/mascot.js?v=2"></script>
 <script>
-(async () => { renderNavUser(await currentUser()); })();
+(async () => {
+  const user = await currentUser();
+  renderNavUser(user);
+  if (user) document.getElementById("nav-links").style.display = "flex";
+})();
 </script>
 
 </body>
