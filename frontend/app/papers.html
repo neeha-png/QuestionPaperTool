@@ -5,15 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Papers — PaperCraft</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/shared/style.css">
+<link rel="stylesheet" href="/shared/style.css?v=folio2">
 <style>
   .paper-row {
     display: flex; align-items: center; gap: 16px; padding: 16px 18px;
     border: 1.5px solid var(--border); border-radius: var(--radius-md);
+    background: var(--surface); --text: var(--ink); --text-muted: var(--ink-muted); color: var(--text);
   }
   .empty-state {
-    text-align: center; padding: 56px 24px; color: var(--text-muted);
+    text-align: center; padding: 56px 24px;
     border: 1.5px dashed var(--border); border-radius: var(--radius-lg);
+    background: var(--surface); --text: var(--ink); --text-muted: var(--ink-muted); color: var(--text-muted);
   }
 </style>
 </head>

@@ -3,16 +3,26 @@
    alongside the Ms. Folio mascot). */
 
 :root {
-  --bg: #FBF7F1;
+  /* Page canvas is navy everywhere now (not just the landing hero) — white .card
+     surfaces float on top of it, the same way they already did in the hero. --text/
+     --text-muted are the CONTEXTUAL pair: light by default (for text sitting directly
+     on the navy canvas), reset back to dark by .card for anything inside a white
+     surface. --ink/--ink-muted are the constant dark pair for things that are always
+     on a light/white surface regardless of context (inputs, selects). */
+  --bg: #171331;
   --surface: #FFFFFF;
-  --text: #211C3B;
-  --text-muted: #726C86;
+  --text: #F7F3EA;
+  --text-muted: #B8B3CC;
+  --ink: #211C3B;
+  --ink-muted: #726C86;
   --accent: #D92A2A;
   --accent-hover: #B01F1F;
   --accent-soft: #F7DADA;
   --secondary: #B8860E;
   --secondary-soft: #FBEFD3;
+  --gold: #F2B84B;
   --border: #ECE3D3;
+  --border-dark: rgba(247,243,234,0.14);
   --warning: #C98A1F;
   --warning-soft: #FBF0D9;
   --radius-lg: 20px;
@@ -43,10 +53,10 @@ select, textarea {
   border-radius: 8px;
   border: 1.5px solid var(--border);
   background: #fff;
-  color: var(--text);
+  color: var(--ink);
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
-select option, select optgroup { color: var(--text); background: #fff; font-style: normal; }
+select option, select optgroup { color: var(--ink); background: #fff; font-style: normal; }
 textarea { font-family: ui-monospace, monospace; font-size: 13px; min-height: 90px; }
 label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
 
@@ -70,11 +80,15 @@ label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
   padding: 24px; display: flex; flex-direction: column; gap: 16px;
+  /* Reset the contextual text pair back to dark for everything inside this white
+     surface, regardless of the (now navy) page background behind it. */
+  --text: var(--ink); --text-muted: var(--ink-muted); color: var(--text);
 }
 
 .topnav {
+  position: relative;
   display: flex; align-items: center; justify-content: space-between;
-  padding: 18px 48px; border-bottom: 1px solid var(--border); background: var(--surface);
+  padding: 18px 48px; border-bottom: 1px solid var(--border-dark); background: transparent;
 }
 .topnav-left { display: flex; align-items: center; gap: 36px; }
 .topnav-brand { display: flex; align-items: center; gap: 10px; }
@@ -87,6 +101,9 @@ label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
 .topnav-links a { font-weight: 600; color: var(--text-muted); }
 .topnav-links a.active { font-weight: 700; color: var(--accent); }
 .topnav-user { display: flex; align-items: center; gap: 12px; }
+.topnav .btn-primary { background: var(--gold); color: var(--ink); }
+.topnav .btn-primary:hover { background: #E0A93D; }
+.topnav .btn-ghost { color: var(--text); border-color: var(--border-dark); }
 .avatar {
   width: 34px; height: 34px; border-radius: 999px; background: var(--accent-soft);
   display: flex; align-items: center; justify-content: center;
@@ -101,11 +118,11 @@ label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
 .page-narrow { max-width: 420px; }
 
 .steps { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
-.steps .step-done { color: var(--secondary); }
+.steps .step-done { color: var(--gold); }
 .steps .step-current { color: var(--accent); }
 .steps .step-todo { color: var(--text-muted); }
-.steps .step-bar { flex: 1; height: 2px; background: var(--border); }
-.steps .step-bar.done { background: var(--secondary); }
+.steps .step-bar { flex: 1; height: 2px; background: var(--border-dark); }
+.steps .step-bar.done { background: var(--gold); }
 
 .note {
   display: flex; gap: 10px; align-items: flex-start; background: var(--warning-soft);
@@ -152,26 +169,23 @@ label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }
 .logo-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .logo-preview.empty { font-size: 10px; color: var(--text-muted); text-align: center; border-style: dashed; }
 
-/* Landing page — dark "midnight" hero, same world as the Ms. Folio mascot */
+/* Landing page hero — the decorative strip (Folda, origami, stars, illustration).
+   No longer a special dark pocket: the whole site now shares this navy canvas, so
+   .hero-section only adds its own decorative layer + layout, not a background swap. */
 .hero-section {
-  position: relative; overflow: hidden; background: #171331;
+  position: relative; overflow: hidden;
 }
 .hero { position: relative; max-width: 1180px; margin: 0 auto; padding: 90px 24px 70px;
   display: flex; gap: 40px; align-items: center; flex-wrap: wrap; }
 .hero-copy { flex: 1 1 440px; min-width: 320px; }
-.hero-copy .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #F2B84B; margin-bottom: 16px; }
-.hero h1 { font-size: 40px; line-height: 1.18; color: #F7F3EA; margin-bottom: 18px; }
-.hero p { font-size: 15px; color: #B8B3CC; max-width: 480px; margin: 0 0 30px; line-height: 1.6; }
+.hero-copy .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); margin-bottom: 16px; }
+.hero h1 { font-size: 40px; line-height: 1.18; color: var(--text); margin-bottom: 18px; }
+.hero p { font-size: 15px; color: var(--text-muted); max-width: 480px; margin: 0 0 30px; line-height: 1.6; }
 .hero-actions { display: flex; gap: 14px; flex-wrap: wrap; }
+.hero-actions .btn-primary { background: var(--gold); color: var(--ink); }
+.hero-actions .btn-primary:hover { background: #E0A93D; }
+.hero-actions .btn-ghost { color: var(--text); border-color: var(--border-dark); }
 .hero-visual { flex: 1 1 320px; min-width: 280px; display: flex; justify-content: center; }
-.hero-nav { position: relative; padding: 20px 44px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(247,243,234,0.1); background: transparent; }
-.hero-nav .topnav-name { color: #F7F3EA; }
-.hero-nav .topnav-logo { background: #F2B84B; }
-.hero-nav .topnav-links a { color: #B8B3CC; }
-.hero-nav .topnav-links a.active, .hero-nav .topnav-user a { color: #F2B84B; }
-.hero-nav .nav-signin { color: #B8B3CC; }
-.hero-nav .btn-primary { background: #F2B84B; color: #171331; }
-.hero-nav .btn-ghost { color: #F7F3EA; border-color: rgba(247,243,234,0.3); }
 
 @keyframes folio-fly {
   0%   { offset-distance: 0%;   opacity: 0; }
