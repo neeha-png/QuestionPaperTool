@@ -391,6 +391,46 @@ function referenceTableHtml(grid) {
   return `<div style="overflow-x:auto;"><table style="border-collapse:collapse; margin:2px 0 4px;">${rows}</table></div>`;
 }
 
+// --- Passage: shown only when a section actually has one, with a matching "+ Add" /
+// "✕ remove" pair so an accidental add (or a since-deleted passage) is just as easy to
+// undo as it was to create — same add/remove symmetry as every list in this editor. DOM
+// swaps in place rather than a full section re-render, so other in-progress edits on the
+// card (e.g. a half-typed row) aren't disturbed by toggling this.
+
+function passageWrapHtml(text) {
+  return `<div data-passage-wrap style="margin:2px 0 4px;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <label style="font-size:12px; color:var(--text-muted); font-weight:700;">Passage</label>
+      <button type="button" class="x-btn" data-action="remove-passage" title="Remove passage">✕</button>
+    </div>
+    <textarea data-passage rows="3" placeholder="Reading passage shown above this section's questions.">${escapeAttr(text || "")}</textarea>
+  </div>`;
+}
+
+function wirePassageWrap(wrap, section) {
+  wrap.querySelector("[data-passage]").addEventListener("input", (e) => { section.passage = e.target.value || null; });
+  wrap.querySelector('[data-action="remove-passage"]').addEventListener("click", () => {
+    section.passage = null;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "addlink";
+    btn.textContent = "+ Add passage";
+    wrap.replaceWith(btn);
+    wireAddPassageLink(btn, section);
+  });
+}
+
+function wireAddPassageLink(btn, section) {
+  btn.addEventListener("click", () => {
+    const temp = document.createElement("div");
+    temp.innerHTML = passageWrapHtml("");
+    const wrap = temp.firstElementChild;
+    btn.replaceWith(wrap);
+    wrap.querySelector("textarea").focus();
+    wirePassageWrap(wrap, section);
+  });
+}
+
 function renderSectionCard(card, extraction, idx, sectionModes) {
   const section = extraction.sections[idx];
   const editor = KIND_EDITORS[section.kind];
@@ -406,12 +446,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
       </div>
     </div>
     ${section.needs_review ? `<div class="note"><span style="color:var(--warning); font-weight:700;">⚠</span><div>${section.review_note || "Needs a look."}</div></div>` : ""}
-    ${section.passage
-      ? `<div data-passage-wrap style="margin:2px 0 4px;">
-           <label style="font-size:12px; color:var(--text-muted); font-weight:700;">Passage</label>
-           <textarea data-passage rows="3">${escapeAttr(section.passage)}</textarea>
-         </div>`
-      : `<button type="button" class="addlink" data-action="add-passage">+ Add passage</button>`}
+    ${section.passage ? passageWrapHtml(section.passage) : `<button type="button" class="addlink" data-action="add-passage">+ Add passage</button>`}
     ${section.reference_table ? referenceTableHtml(section.reference_table) : ""}
   `;
 
@@ -440,22 +475,11 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
 
   card.querySelector("[data-marks]").addEventListener("input", (e) => { section.marks = e.target.value; });
 
-  const passageTextarea = card.querySelector("[data-passage]");
-  if (passageTextarea) {
-    passageTextarea.addEventListener("input", (e) => { section.passage = e.target.value || null; });
+  const passageWrap = card.querySelector("[data-passage-wrap]");
+  if (passageWrap) {
+    wirePassageWrap(passageWrap, section);
   } else {
-    const addPassageBtn = card.querySelector('[data-action="add-passage"]');
-    addPassageBtn.addEventListener("click", () => {
-      const wrap = document.createElement("div");
-      wrap.setAttribute("data-passage-wrap", "");
-      wrap.style.margin = "2px 0 4px";
-      wrap.innerHTML = `<label style="font-size:12px; color:var(--text-muted); font-weight:700;">Passage</label>
-        <textarea data-passage rows="3" placeholder="Reading passage shown above this section's questions."></textarea>`;
-      addPassageBtn.replaceWith(wrap);
-      const ta = wrap.querySelector("textarea");
-      ta.focus();
-      ta.addEventListener("input", (e) => { section.passage = e.target.value || null; });
-    });
+    wireAddPassageLink(card.querySelector('[data-action="add-passage"]'), section);
   }
 
   const toggleBtn = card.querySelector('[data-action="toggle-raw"]');
