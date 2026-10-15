@@ -406,10 +406,12 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
       </div>
     </div>
     ${section.needs_review ? `<div class="note"><span style="color:var(--warning); font-weight:700;">⚠</span><div>${section.review_note || "Needs a look."}</div></div>` : ""}
-    <div style="margin:2px 0 4px;">
-      <label style="font-size:12px; color:var(--text-muted); font-weight:700;">Passage (optional)</label>
-      <textarea data-passage rows="3" placeholder="Reading passage shown above this section's questions, if any — leave blank if none.">${escapeAttr(section.passage || "")}</textarea>
-    </div>
+    ${section.passage
+      ? `<div data-passage-wrap style="margin:2px 0 4px;">
+           <label style="font-size:12px; color:var(--text-muted); font-weight:700;">Passage</label>
+           <textarea data-passage rows="3">${escapeAttr(section.passage)}</textarea>
+         </div>`
+      : `<button type="button" class="addlink" data-action="add-passage">+ Add passage</button>`}
     ${section.reference_table ? referenceTableHtml(section.reference_table) : ""}
   `;
 
@@ -437,7 +439,24 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
   card.innerHTML = header + bodyHtml + footer;
 
   card.querySelector("[data-marks]").addEventListener("input", (e) => { section.marks = e.target.value; });
-  card.querySelector("[data-passage]").addEventListener("input", (e) => { section.passage = e.target.value || null; });
+
+  const passageTextarea = card.querySelector("[data-passage]");
+  if (passageTextarea) {
+    passageTextarea.addEventListener("input", (e) => { section.passage = e.target.value || null; });
+  } else {
+    const addPassageBtn = card.querySelector('[data-action="add-passage"]');
+    addPassageBtn.addEventListener("click", () => {
+      const wrap = document.createElement("div");
+      wrap.setAttribute("data-passage-wrap", "");
+      wrap.style.margin = "2px 0 4px";
+      wrap.innerHTML = `<label style="font-size:12px; color:var(--text-muted); font-weight:700;">Passage</label>
+        <textarea data-passage rows="3" placeholder="Reading passage shown above this section's questions."></textarea>`;
+      addPassageBtn.replaceWith(wrap);
+      const ta = wrap.querySelector("textarea");
+      ta.focus();
+      ta.addEventListener("input", (e) => { section.passage = e.target.value || null; });
+    });
+  }
 
   const toggleBtn = card.querySelector('[data-action="toggle-raw"]');
   toggleBtn.addEventListener("click", () => {
