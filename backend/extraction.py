@@ -147,23 +147,31 @@ Rules, learned from real papers:
     right margin the same way "mcq" below does, not wherever a handwritten "( )" happened
     to fall in the original photo.
   - For "plain", "plain_with_lines", "true_false", and "mcq" (above/below): give the
-    question text only — strip any numbering/lettering/bracket the teacher wrote by hand
-    (e.g. "1.", "(1)", "a)", a trailing "(   )") from the item. The renderer adds its own
-    numbering and brackets consistently; anything baked into the transcribed text would
-    double up with it.
+    question text only — strip any numbering/lettering/bracket already on the item in the
+    source (e.g. "1.", "(1)", "a)", a trailing "(   )"), whether it's handwritten OR
+    cleanly printed/typeset -- a professionally formatted paper's own printed "1." is just
+    as much "baked-in numbering to strip" as a student's handwritten one. The renderer
+    always adds its own numbering and brackets; leaving the source's own number in the
+    text doubles it up (e.g. a wrong "1. 8. Assertion: ..." instead of "8. Assertion:
+    ..."), on EVERY item in the document if you preserve it consistently throughout
+    -- this is a real, previously-seen failure mode, not a hypothetical one.
   - "two_col": a short list of fill-in-the-blank items naturally laid out in two columns
     (e.g. countable/uncountable nouns, antonyms) — give items as a flat list in reading
     order; the renderer handles the two-column layout
   - "match": a match-the-following exercise — give as {"left": [...], "right": [...]}
   - "mcq": multiple choice — give as a list of {"question": str, "options": [str, ...]}.
-    Strip any option lettering the teacher already wrote (e.g. "A)", "a.") — give the bare
-    option text; the renderer adds its own (a)/(b)/(c) lettering. Any question with a set
-    of lettered options (a)/(b)/(c)/(d) underneath it is "mcq", full stop — even if it
-    sits right next to other questions that aren't MCQs, even if it's a one-off Assertion-
-    Reason style question, and even if its options are themselves full sentences rather
-    than single words. Never drop a question's options and reclassify it as "plain" just
-    because it looks different from its neighboring MCQs — losing the options is losing
-    real content the student needs, not a formatting choice.
+    Strip whatever option labels the source already has, printed or handwritten -- "A)",
+    "a.", "(a)", "Option I", "Option 1", "i)", anything -- give the bare option text only;
+    the renderer adds its own (a)/(b)/(c) lettering. Leaving the source's own label in
+    produces a doubled-up option like "(a) (a) 9.8 m/s²" instead of "(a) 9.8 m/s²". Any
+    question with a set of options underneath it is "mcq", full stop, REGARDLESS of how
+    those options are themselves labeled (lettered, numbered, Roman numerals, "Option
+    I"/"Option II", or anything else) — even if it sits right next to other questions that
+    aren't MCQs, even if it's a one-off Assertion-Reason style question, and even if its
+    options are themselves full sentences rather than single words. Never drop a
+    question's options and reclassify it as "plain" just because its option-labeling style
+    differs from its neighboring MCQs — losing the options is losing real content the
+    student needs, not a formatting choice.
   - "named_picture": "name the following pictures" style, one or more items each needing
     a small icon the student labels — give a list of plain-English search terms (e.g.
     "igloo", "chili pepper"), one per item, NOT attempted transcriptions of a drawing.
