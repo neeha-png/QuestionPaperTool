@@ -19,12 +19,31 @@ this session:
 
 import json
 import os
+import time
 from dataclasses import dataclass
 
+import httpx
 from google import genai
 from google.genai import types
 
 MODEL = "gemini-2.5-flash"
+
+# A large paper (several photos, a long response) holds its connection to Gemini open
+# for a while, which gives more opportunity for a one-off network blip (a dropped
+# Wi-Fi packet, a local firewall/antivirus hiccup) to abort the connection mid-response
+# -- confirmed happening for real (WinError 10053 / httpx.ReadError) on a 4-photo, 43-
+# question paper. Retry transient transport errors a couple of times before giving up;
+# a real API error (bad key, quota, malformed request) isn't a TransportError and still
+# surfaces immediately.
+def _generate_with_retry(client, **kwargs):
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        try:
+            return client.models.generate_content(**kwargs)
+        except httpx.TransportError:
+            if attempt == attempts:
+                raise
+            time.sleep(1.5 * attempt)
 
 _SECTION_LABEL_SENTENCES = {
     "roman": "Sections are labeled with Roman numerals (I, II, III, ...).",
@@ -282,7 +301,8 @@ def extract_pattern(files: list[tuple[bytes, str]], api_key: str | None = None) 
     contents = [_file_part(data, content_type) for data, content_type in files]
     contents.append("Analyze this paper's structural format per the system prompt's JSON schema.")
 
-    response = client.models.generate_content(
+    response = _generate_with_retry(
+        client,
         model=MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
@@ -317,7 +337,8 @@ def extract_paper(
     contents = [_image_part(p) for p in image_paths]
     contents.append("Transcribe this paper into the JSON schema described in the system prompt.")
 
-    response = client.models.generate_content(
+    response = _generate_with_retry(
+        client,
         model=MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
