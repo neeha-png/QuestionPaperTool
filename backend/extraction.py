@@ -96,6 +96,16 @@ Rules, learned from real papers:
 - __SECTION_LABEL_SENTENCE__ Preserve the teacher's own numbering and marks notation
   exactly as written (e.g. "5x1=5M", "4x1/2=2m") — do not "correct" arithmetic that looks
   wrong; that's the teacher's call, not yours.
+- "roman" and "title" are two SEPARATE fields the renderer prints together as "{roman}.
+  {title}" -- never put the section's own label into "title" too (e.g. if "roman" is
+  "SECTION A", "title" must NOT also start with "SECTION A", or the printed heading comes
+  out as "SECTION A. SECTION A - PHYSICS - ..." instead of "SECTION A. PHYSICS"). "title"
+  is just the clean subject/subsection name (e.g. "PHYSICS", "Assertion and Reason",
+  "Very Short Answer Questions") -- strip the section's own label/prefix if the source
+  prints them together, and leave out generic instructional phrasing that describes the
+  question format rather than naming the subject (e.g. "Choose the correct answer from
+  the given options" describes HOW to answer, not WHAT the section is -- leave it out of
+  "title" even if it's printed right next to the subject name).
 - A single subject/section is often printed as several separate-looking blocks in a row
   (e.g. an MCQ block, then a short-answer block, then a passage-based block) that all
   share the same section label and heading — this is normal, not several different
