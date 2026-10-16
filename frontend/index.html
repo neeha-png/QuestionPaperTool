@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PaperCraft — turn handwritten papers into polished documents</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/shared/style.css?v=folio2">
+<link rel="stylesheet" href="/shared/style.css?v=folio3">
 </head>
 <body>
 
@@ -29,19 +29,14 @@
   <div class="paper-scrap" style="top:430px; left:1180px; animation-delay:1.4s;"><svg width="40" height="32" viewBox="0 0 40 32" style="transform:rotate(-12deg);"><rect x="1" y="1" width="38" height="30" rx="3" fill="#F7F3EA" opacity="0.12" stroke="#F7F3EA" stroke-opacity="0.28"/></svg></div>
 
   <div class="topnav">
-    <div class="topnav-left">
-      <a href="/" class="topnav-brand">
-        <div class="topnav-logo">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 3h12l4 4v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
-        </div>
-        <span class="topnav-name">PaperCraft</span>
-      </a>
-      <div class="topnav-links" id="nav-links" style="display:none;">
-        <a href="/app/papers.html">My Papers</a>
-        <a href="/app/new.html">New Paper</a>
-        <a href="/app/account.html">Account</a>
+    <a href="/" class="topnav-brand">
+      <div class="topnav-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 3h12l4 4v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </div>
-    </div>
+      <span class="topnav-name">PaperCraft</span>
+    </a>
+    <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Toggle menu">☰</button>
+    <div class="topnav-links" id="nav-links"></div>
     <div class="topnav-user" id="nav-user"></div>
   </div>
 
@@ -128,13 +123,23 @@
   <a href="/app/new.html" class="btn-primary" style="margin:0 auto;">Start a new paper</a>
 </div>
 
-<script src="/shared/api.js?v=2"></script>
-<script src="/shared/mascot.js?v=2"></script>
+<script src="/shared/api.js?v=7"></script>
+<script src="/shared/mascot.js?v=7"></script>
 <script>
 (async () => {
   const user = await currentUser();
   renderNavUser(user);
-  if (user) document.getElementById("nav-links").style.display = "flex";
+  if (user) {
+    // Left empty in the HTML rather than toggling a display style, so the mobile
+    // hamburger's CSS (which also needs to show/hide this same element depending on
+    // whether the menu is open) isn't fighting an inline style for control of it — an
+    // empty flex container already takes no visible space on its own.
+    document.getElementById("nav-links").innerHTML = `
+      <a href="/app/papers.html">My Papers</a>
+      <a href="/app/new.html">New Paper</a>
+      <a href="/app/account.html">Account</a>
+    `;
+  }
 })();
 </script>
 

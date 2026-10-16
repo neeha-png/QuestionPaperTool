@@ -68,3 +68,18 @@ function renderNavUser(user, { onLoginPage } = {}) {
     `;
   }
 }
+
+// Wires the mobile hamburger button (#nav-toggle), if the page has one, to show/hide
+// the collapsed .topnav-links/.topnav-user panel (see style.css's nav-open rules).
+// Self-wiring at script load rather than requiring each page to call it — this script
+// tag always sits after the nav markup in the page, so #nav-toggle already exists by
+// the time this runs.
+(function wireNavToggle() {
+  const btn = document.getElementById("nav-toggle");
+  const nav = btn && btn.closest(".topnav");
+  if (!btn || !nav) return;
+  btn.addEventListener("click", () => nav.classList.toggle("nav-open"));
+  nav.addEventListener("click", (e) => {
+    if (e.target.tagName === "A") nav.classList.remove("nav-open");
+  });
+})();

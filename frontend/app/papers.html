@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Papers — PaperCraft</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/shared/style.css?v=folio2">
+<link rel="stylesheet" href="/shared/style.css?v=folio3">
 <style>
   .paper-row {
     display: flex; align-items: center; gap: 16px; padding: 16px 18px;
@@ -31,18 +31,17 @@
 <body>
 
 <div class="topnav">
-  <div class="topnav-left">
-    <a href="/" class="topnav-brand">
-      <div class="topnav-logo">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 3h12l4 4v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
-      </div>
-      <span class="topnav-name">PaperCraft</span>
-    </a>
-    <div class="topnav-links">
-      <a href="/app/papers.html" class="active">My Papers</a>
-      <a href="/app/new.html">New Paper</a>
-      <a href="/app/account.html">Account</a>
+  <a href="/" class="topnav-brand">
+    <div class="topnav-logo">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 3h12l4 4v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
     </div>
+    <span class="topnav-name">PaperCraft</span>
+  </a>
+  <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Toggle menu">☰</button>
+  <div class="topnav-links">
+    <a href="/app/papers.html" class="active">My Papers</a>
+    <a href="/app/new.html">New Paper</a>
+    <a href="/app/account.html">Account</a>
   </div>
   <div class="topnav-user" id="nav-user"></div>
 </div>
@@ -66,8 +65,8 @@
   <div id="list"></div>
 </div>
 
-<script src="/shared/api.js?v=2"></script>
-<script src="/shared/mascot.js?v=2"></script>
+<script src="/shared/api.js?v=7"></script>
+<script src="/shared/mascot.js?v=7"></script>
 <script>
 let allPapers = [];
 
