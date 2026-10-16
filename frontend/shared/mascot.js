@@ -151,9 +151,12 @@
     });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  // Ms. Folio hidden for now (2026-10-16) -- user wants to revisit her design/behavior
+  // once everything else is settled, not delete this. Uncomment to bring her back:
+  //
+  // if (document.readyState === "loading") {
+  //   document.addEventListener("DOMContentLoaded", init);
+  // } else {
+  //   init();
+  // }
 })();
