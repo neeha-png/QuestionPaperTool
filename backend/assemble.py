@@ -42,6 +42,30 @@ def _roman_to_int(roman: str) -> int:
         prev = max(prev, val)
     return total
 
+
+_TRAILING_LETTER_RE = re.compile(r"([A-Za-z])\s*$")
+_ANY_DIGITS_RE = re.compile(r"\d+")
+
+
+def _section_sort_key(label: str) -> int:
+    """Generalizes _roman_to_int to whatever section_label_style a model paper actually
+    uses -- not every school labels sections "I", "II", ... (e.g. "SECTION-A",
+    "SECTION D" for a letter-style paper). Tries roman numerals first (today's only
+    convention), then a trailing letter (A/B/C/D -> 1/2/3/4), then any digits in the
+    label, in that order; a label none of these match sorts to the end via the same
+    unparseable sentinel _roman_to_int already used, relying on Python's stable sort to
+    preserve extraction's own original ordering for those."""
+    roman_val = _roman_to_int(label)
+    if roman_val != 10**9:
+        return roman_val
+    m = _TRAILING_LETTER_RE.search(label.strip())
+    if m:
+        return ord(m.group(1).upper()) - ord("A") + 1
+    m = _ANY_DIGITS_RE.search(label)
+    if m:
+        return int(m.group(0))
+    return 10**9
+
 GENERATED_DIR = os.path.join(os.path.dirname(__file__), "generated")
 os.makedirs(GENERATED_DIR, exist_ok=True)
 
@@ -54,6 +78,7 @@ def assemble_paper(extraction_json: dict, template_cfg: dict, class_name: str, s
         assessment_title=assessment_title,
         marks_total=marks_total,
         logo_position=template_cfg.get("logo_position") or "left",
+        numbering_scope=template_cfg.get("numbering_scope") or "per_section",
     )
     meta = PaperMeta(class_name=class_name, subject=subject)
 
@@ -70,7 +95,7 @@ def assemble_paper(extraction_json: dict, template_cfg: dict, class_name: str, s
         questions = []
 
         if kind in ("plain", "plain_with_lines", "true_false"):
-            questions.append(Question(kind=kind, items=items))
+            questions.append(Question(kind=kind, items=items, item_marks=s.get("item_marks")))
 
         elif kind == "two_col":
             # items is a flat list; pair them up for the two-column renderer
@@ -86,7 +111,7 @@ def assemble_paper(extraction_json: dict, template_cfg: dict, class_name: str, s
 
         elif kind == "mcq":
             mcq_items = [(it["question"], it["options"]) for it in items]
-            questions.append(Question(kind="mcq", items=mcq_items))
+            questions.append(Question(kind="mcq", items=mcq_items, item_marks=s.get("item_marks")))
 
         elif kind == "named_picture":
             found, missing = [], []

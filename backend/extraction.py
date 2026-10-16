@@ -4,10 +4,10 @@ gets back structured JSON describing the paper's sections and questions.
 
 The prompt below encodes the conventions worked out by hand, over three real papers,
 this session:
-  - Sections are numbered with Roman numerals (I, II, III, ...), each with a title and a
-    marks notation like "5x1=5M" or "4x1/2=2m" — preserve the teacher's notation exactly,
-    don't "correct" arithmetic that looks off (a wrong total is the teacher's call, not
-    ours to silently fix).
+  - Each section has a label (style configurable per model paper -- roman numerals,
+    letters, or arabic numerals) and a title and a marks notation like "5x1=5M" or
+    "4x1/2=2m" — preserve the teacher's notation exactly, don't "correct" arithmetic that
+    looks off (a wrong total is the teacher's call, not ours to silently fix).
   - Distinguish question *kinds* so paper_builder.py can render each one appropriately:
     plain short-answer, fill-in-the-blank lists, two-column short-answer pairs,
     match-the-following, multiple choice, a picture the student must identify by name
@@ -26,20 +26,64 @@ from google.genai import types
 
 MODEL = "gemini-2.5-flash"
 
-SYSTEM_PROMPT = """You transcribe photos of a handwritten school exam paper into structured JSON.
+_SECTION_LABEL_SENTENCES = {
+    "roman": "Sections are labeled with Roman numerals (I, II, III, ...).",
+    "letter": "Sections are labeled with letters (A, B, C, ...) -- transcribe the label "
+              "exactly as printed, including any surrounding word like \"SECTION\" if "
+              "the paper writes it that way (e.g. \"SECTION-A\", \"SECTION D\").",
+    "arabic": "Sections are labeled with Arabic numerals (1, 2, 3, ...).",
+}
+
+_MARKS_GRANULARITY_SENTENCES = {
+    "per_section": "",
+    "per_question": (
+        "\n- This paper shows a marks value next to each individual question, not just "
+        "once per section. In addition to the section's own overall \"marks\" field, give "
+        "an \"item_marks\" field on every section: a list of strings the same length as "
+        "\"items\" (or, for \"mcq\", the same length as the mcq list), one per item, with "
+        "that question's own marks notation exactly as printed (e.g. \"1m\", \"2m\"). If a "
+        "kind doesn't carry a natural one-mark-per-item shape (e.g. \"match\", \"diagram\", "
+        "\"heading_only\"), omit \"item_marks\" (or set it null) for that section."
+    ),
+}
+
+
+def _build_system_prompt(section_label_style: str, marks_granularity: str) -> str:
+    # Plain .replace() on unique tokens, not str.format() -- the template is full of
+    # literal JSON-shape examples in braces ({"left": [...], ...}) that .format() would
+    # misparse as its own field references.
+    text = _SYSTEM_PROMPT_TEMPLATE
+    text = text.replace(
+        "__SECTION_LABEL_SENTENCE__",
+        _SECTION_LABEL_SENTENCES.get(section_label_style, _SECTION_LABEL_SENTENCES["roman"]),
+    )
+    text = text.replace(
+        "__MARKS_GRANULARITY_SENTENCE__",
+        _MARKS_GRANULARITY_SENTENCES.get(marks_granularity, ""),
+    )
+    return text
+
+
+_SYSTEM_PROMPT_TEMPLATE = """You transcribe photos of a handwritten school exam paper into structured JSON.
 
 Rules, learned from real papers:
 - The photos may have been uploaded out of their physical reading order (e.g. page 3
   before page 1) — never assume the order photos were given to you is the paper's real
   order. Always determine each section's true position from what is actually written on
-  the page (its own Roman numeral / section label), and each question's true position
-  within a section from its own handwritten number or clear reading-order continuation —
-  never from upload order. Output sections in correct section-number order, and every
-  section's items in correct question-number order, regardless of what order the source
-  photos came in.
-- Sections are numbered with Roman numerals (I, II, III, ...). Preserve the teacher's own
-  numbering and marks notation exactly as written (e.g. "5x1=5M", "4x1/2=2m") — do not
-  "correct" arithmetic that looks wrong; that's the teacher's call, not yours.
+  the page (its own section label), and each question's true position within a section
+  from its own handwritten number or clear reading-order continuation — never from upload
+  order. Output sections in correct section-number order, and every section's items in
+  correct question-number order, regardless of what order the source photos came in.
+- __SECTION_LABEL_SENTENCE__ Preserve the teacher's own numbering and marks notation
+  exactly as written (e.g. "5x1=5M", "4x1/2=2m") — do not "correct" arithmetic that looks
+  wrong; that's the teacher's call, not yours.
+- A single subject/section is often printed as several separate-looking blocks in a row
+  (e.g. an MCQ block, then a short-answer block, then a passage-based block) that all
+  share the same section label and heading — this is normal, not several different
+  sections. Give each block its own section object (since each needs its own "kind"), but
+  repeat that section's same label and title text on every one of those objects so the
+  caller can tell they belong together, rather than inventing a new label or skipping the
+  repeat.__MARKS_GRANULARITY_SENTENCE__
 - Some sections depend on a structured reference grid that the student uses to answer
   the questions below it — e.g. a grid of individual letters used to build words, or a
   numbered sequence of reference letters/words pointed to by the questions. When a
@@ -69,6 +113,13 @@ Rules, learned from real papers:
     rearrange puzzle, which needs somewhere to write the unscrambled answer). Do not use
     this for an item that already contains its own inline blank/gap — that's "plain"
     above.
+  - Either/Or alternative questions: when a question offers two alternative prompts to
+    choose between (commonly printed as two full question texts joined by the word "Or"
+    on its own line), give that item as {"a": str, "b": str} instead of a plain string,
+    in the same "plain"/"plain_with_lines" items list — never flatten both alternatives
+    plus the word "Or" into one run-on string. Each half should read as its own complete
+    question (strip only the "Or" itself and any "A."/"B." lettering, same stripping rule
+    as everywhere else).
   - "true_false": a "state whether true or false" / "choose the correct answer: yes or
     no" style statement that needs a blank answer bracket at the END of its line — give
     just the bare statement text, no bracket and no number. Do NOT classify this as
@@ -87,7 +138,13 @@ Rules, learned from real papers:
   - "match": a match-the-following exercise — give as {"left": [...], "right": [...]}
   - "mcq": multiple choice — give as a list of {"question": str, "options": [str, ...]}.
     Strip any option lettering the teacher already wrote (e.g. "A)", "a.") — give the bare
-    option text; the renderer adds its own (a)/(b)/(c) lettering.
+    option text; the renderer adds its own (a)/(b)/(c) lettering. Any question with a set
+    of lettered options (a)/(b)/(c)/(d) underneath it is "mcq", full stop — even if it
+    sits right next to other questions that aren't MCQs, even if it's a one-off Assertion-
+    Reason style question, and even if its options are themselves full sentences rather
+    than single words. Never drop a question's options and reclassify it as "plain" just
+    because it looks different from its neighboring MCQs — losing the options is losing
+    real content the student needs, not a formatting choice.
   - "named_picture": "name the following pictures" style, one or more items each needing
     a small icon the student labels — give a list of plain-English search terms (e.g.
     "igloo", "chili pepper"), one per item, NOT attempted transcriptions of a drawing.
@@ -143,6 +200,7 @@ Respond with ONLY valid JSON (no markdown fencing, no prose before or after), ma
       "needs_review": bool, "review_note": str | null,
       "kind": str,
       "items": <shape depends on kind, see above>,
+      "item_marks": [str, ...] | null,
       "reference_table": [[str, ...], ...] | null,
       "passage": str | null
     }
@@ -241,8 +299,19 @@ def extract_pattern(files: list[tuple[bytes, str]], api_key: str | None = None) 
     return json.loads(text)
 
 
-def extract_paper(image_paths: list[str], api_key: str | None = None) -> ExtractionResult:
-    """image_paths: photos of the handwritten paper, in reading order."""
+def extract_paper(
+    image_paths: list[str],
+    api_key: str | None = None,
+    section_label_style: str = "roman",
+    marks_granularity: str = "per_section",
+) -> ExtractionResult:
+    """image_paths: photos of the handwritten paper, in reading order.
+    section_label_style/marks_granularity come from the model paper picked at upload
+    time (see model_papers.section_label_style/marks_granularity) -- they tell Gemini
+    what convention to EXPECT so it reads the paper's own real section labels/marks
+    correctly, rather than this always assuming the one hardcoded layout this prompt
+    used to be locked to. numbering_scope isn't needed here: it only affects how
+    paper_builder.py numbers items at render time, not anything Gemini needs to know."""
     client = genai.Client(api_key=api_key or os.environ.get("GEMINI_API_KEY"))
 
     contents = [_image_part(p) for p in image_paths]
@@ -252,7 +321,7 @@ def extract_paper(image_paths: list[str], api_key: str | None = None) -> Extract
         model=MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
+            system_instruction=_build_system_prompt(section_label_style, marks_granularity),
             response_mime_type="application/json",
         ),
     )
@@ -263,6 +332,12 @@ def extract_paper(image_paths: list[str], api_key: str | None = None) -> Extract
         if text.startswith("json"):
             text = text[4:]
     data = json.loads(text)
+    # Confirmed happening for real on a long, multi-subject paper (37 questions across
+    # 4 subjects): the model sometimes drops the {"class_name", "subject", "sections"}
+    # wrapper and responds with the bare sections array instead. Recover rather than
+    # crash -- class_name/subject just come back null, same as if they'd been illegible.
+    if isinstance(data, list):
+        data = {"class_name": None, "subject": None, "sections": data}
 
     flagged = [s["roman"] for s in data.get("sections", []) if s.get("needs_review")]
     return ExtractionResult(raw_json=data, needs_review_sections=flagged)

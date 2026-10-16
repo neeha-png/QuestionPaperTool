@@ -85,10 +85,20 @@ function previewBodyHtml(section) {
     // letters in the grid above") has already shown its real content via the grid —
     // nothing else prints below it, so show nothing else here either.
     if ((!items || !items.length) && section.reference_table) return "";
-    const rows = (items || []).map((text, i) => `
-      <div style="padding:4px 0; ${kind === "plain_with_lines" ? "border-bottom:1px solid var(--border); margin-bottom:10px;" : ""}">
+    const rows = (items || []).map((text, i) => {
+      const lineStyle = kind === "plain_with_lines" ? "border-bottom:1px solid var(--border); margin-bottom:10px;" : "";
+      if (text && typeof text === "object") {
+        // Either/Or alternative pair -- mirrors paper_builder.py's _either_or_para().
+        return `<div style="padding:4px 0; ${lineStyle}">
+          <div>${i + 1}. A. ${escapePreview(text.a)}</div>
+          <div style="text-align:center; font-style:italic; margin:4px 0;">Or</div>
+          <div>B. ${escapePreview(text.b)}</div>
+        </div>`;
+      }
+      return `<div style="padding:4px 0; ${lineStyle}">
         ${i + 1}. ${escapePreview(text)}
-      </div>`).join("");
+      </div>`;
+    }).join("");
     return `<div>${rows}</div>`;
   }
 

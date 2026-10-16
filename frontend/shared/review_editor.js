@@ -63,12 +63,28 @@ function wireIconUpload(thumb, fileInput, getTerm) {
 // --- shared small-list helpers (plain / plain_with_lines / two_col / named_picture) ---
 
 function renderPlainList(items) {
-  const rows = (items || []).map((text, i) => `
+  // An item can be a plain string, or {a, b} for an Either/Or alternative-question pair
+  // (two full questions joined by "Or" in the original, kept as one numbered entry) --
+  // give those two stacked inputs instead of mangling them into one text box.
+  const rows = (items || []).map((text, i) => {
+    if (text && typeof text === "object") {
+      return `
+      <div class="editor-row" data-row="${i}" data-either-or>
+        <span class="row-num">${i + 1}</span>
+        <div style="display:flex; flex-direction:column; gap:4px; flex:1;">
+          <input type="text" value="${escapeAttr(text.a)}" data-field="a" placeholder="Option A">
+          <input type="text" value="${escapeAttr(text.b)}" data-field="b" placeholder="Option B (after “Or”)">
+        </div>
+        <button type="button" class="x-btn" data-action="remove">✕</button>
+      </div>`;
+    }
+    return `
     <div class="editor-row" data-row="${i}">
       <span class="row-num">${i + 1}</span>
       <input type="text" value="${escapeAttr(text)}" data-field="text">
       <button type="button" class="x-btn" data-action="remove">✕</button>
-    </div>`).join("");
+    </div>`;
+  }).join("");
   return `<div class="editor-list" data-list>${rows}</div>
     <button type="button" class="addlink" data-action="add-row">+ Add row</button>`;
 }
@@ -77,6 +93,14 @@ function wirePlainList(bodyEl, items, rerender) {
   bodyEl.querySelectorAll('[data-row] input[data-field="text"]').forEach(input => {
     const row = input.closest("[data-row]");
     input.addEventListener("input", () => { items[+row.dataset.row] = input.value; });
+  });
+  bodyEl.querySelectorAll('[data-either-or] input[data-field="a"]').forEach(input => {
+    const row = input.closest("[data-row]");
+    input.addEventListener("input", () => { items[+row.dataset.row].a = input.value; });
+  });
+  bodyEl.querySelectorAll('[data-either-or] input[data-field="b"]').forEach(input => {
+    const row = input.closest("[data-row]");
+    input.addEventListener("input", () => { items[+row.dataset.row].b = input.value; });
   });
   bodyEl.querySelectorAll('[data-action="remove"]').forEach(btn => {
     btn.addEventListener("click", () => {

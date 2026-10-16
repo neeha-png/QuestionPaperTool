@@ -91,6 +91,7 @@ class Template:
     assessment_title: str  # e.g. "Summative Assessment – 1 2026-27" or "EVS Question Paper"
     marks_total: int       # the school's fixed standard total for this template, if known
     logo_position: str = "left"  # "left" | "center" | "right" -- see _build_header()
+    numbering_scope: str = "per_section"  # "per_section" | "continuous" -- see build()
 
 
 @dataclass
@@ -104,6 +105,9 @@ class Question:
     kind: str                       # "plain" | "two_col" | "match" | "mcq" | "picture_blank" | "named_picture" | "picture_fill_blank" | "diagram" | "heading_only"
     items: list = field(default_factory=list)   # meaning depends on `kind`, see build_section
     picture_path: Optional[str] = None           # for kind="diagram"
+    item_marks: Optional[list] = None            # parallel to `items`: per-item marks text
+                                                  # (e.g. "1m"), only when the model paper's
+                                                  # marks_granularity is "per_question"
 
 
 @dataclass
@@ -272,11 +276,34 @@ class PaperBuilder:
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p.add_run(text)
 
-    def _plain_para(self, text, indent=Cm(0.6), with_answer_line=False, number=None):
+    def _plain_para(self, text, indent=Cm(0.6), with_answer_line=False, number=None, marks=None):
         p = self.doc.add_paragraph()
         p.paragraph_format.left_indent = indent
         p.paragraph_format.space_after = Pt(6)
-        p.add_run(f"{number}. {text}" if number is not None else text)
+        prefix = f"{number}. " if number is not None else ""
+        if marks:
+            p.paragraph_format.tab_stops.add_tab_stop(
+                self.usable_width - indent, alignment=WD_TAB_ALIGNMENT.RIGHT)
+            p.add_run(f"{prefix}{text}\t{marks}")
+        else:
+            p.add_run(f"{prefix}{text}")
+        if with_answer_line:
+            lp = self.doc.add_paragraph()
+            lp.paragraph_format.left_indent = indent
+            lp.paragraph_format.space_after = Pt(6)
+            lp.add_run("_" * 60)
+
+    def _either_or_para(self, number, a_text, b_text, indent=Cm(0.6), with_answer_line=False, marks=None):
+        # Two alternative full questions under one shared number, with a centered "Or"
+        # divider between them -- matches how real papers print this (e.g. "4. A. ...
+        # Or B. ...") rather than flattening both choices into one run-on sentence.
+        self._plain_para(f"A. {a_text}", indent=indent, number=number, marks=marks)
+        op = self.doc.add_paragraph()
+        op.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        op.paragraph_format.space_after = Pt(4)
+        r = op.add_run("Or")
+        r.italic = True
+        self._plain_para(f"B. {b_text}", indent=indent)
         if with_answer_line:
             lp = self.doc.add_paragraph()
             lp.paragraph_format.left_indent = indent
@@ -314,19 +341,23 @@ class PaperBuilder:
             row.cells[1].width = Cm(1.5)
         self.doc.add_paragraph()
 
-    def _mcq_block(self, items):
-        # items: list of (question_text, [options])
-        for i, (q, opts) in enumerate(items, start=1):
+    def _mcq_block(self, items, numbers, item_marks=None):
+        # items: list of (question_text, [options]); numbers: the question number to
+        # print for each item, same length as items (lets the caller control per-section
+        # vs continuous numbering without this method needing to know which).
+        for idx, (i, (q, opts)) in enumerate(zip(numbers, items)):
+            marks = item_marks[idx] if item_marks else None
             p = self.doc.add_paragraph()
             p.paragraph_format.left_indent = Cm(0.6)
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.tab_stops.add_tab_stop(
                 self.usable_width - Cm(0.6), alignment=WD_TAB_ALIGNMENT.RIGHT)
-            p.add_run(f"{i}. {q}\t(    )")
+            bracket = f"{marks}  (    )" if marks else "(    )"
+            p.add_run(f"{i}. {q}\t{bracket}")
             lettered = "     ".join(f"({chr(97 + j)}) {opt}" for j, opt in enumerate(opts))
             self._plain_para(lettered, indent=Cm(1.0))
 
-    def _true_false_para(self, text):
+    def _true_false_para(self, text, marks=None):
         # Same right-aligned "(    )" bracket as the MCQ answer blank, but no option
         # list below and no leading number -- matches the convention this is always
         # printed in (e.g. "Choose the correct answer... True or False").
@@ -335,7 +366,8 @@ class PaperBuilder:
         p.paragraph_format.space_after = Pt(6)
         p.paragraph_format.tab_stops.add_tab_stop(
             self.usable_width - Cm(0.6), alignment=WD_TAB_ALIGNMENT.RIGHT)
-        p.add_run(f"{text}\t(    )")
+        bracket = f"{marks}  (    )" if marks else "(    )"
+        p.add_run(f"{text}\t{bracket}")
 
     def _named_picture_row(self, label, icon_path):
         table = self.doc.add_table(rows=1, cols=2)
@@ -396,19 +428,39 @@ class PaperBuilder:
 
     def build(self, out_path):
         self._build_header()
+        continuous = self.paper.template.numbering_scope == "continuous"
+        counter = 1
+        last_section_key = None
         for section in self.paper.sections:
-            self._section_title(section.roman, section.title, section.marks)
+            section_key = (section.roman, section.title)
+            if section_key != last_section_key:
+                self._section_title(section.roman, section.title, section.marks)
+                last_section_key = section_key
+                if not continuous:
+                    counter = 1  # a new subject/section starts its own run of numbers
             if section.passage:
                 self._passage(section.passage)
             if section.reference_table:
                 self._reference_table(section.reference_table)
             for q in section.questions:
+                item_marks = q.item_marks
                 if q.kind == "plain":
-                    for i, item in enumerate(q.items, start=1):
-                        self._plain_para(item, with_answer_line=False, number=i)
+                    for i, item in enumerate(q.items):
+                        marks = item_marks[i] if item_marks else None
+                        if isinstance(item, dict):
+                            self._either_or_para(counter, item.get("a", ""), item.get("b", ""), marks=marks)
+                        else:
+                            self._plain_para(item, with_answer_line=False, number=counter, marks=marks)
+                        counter += 1
                 elif q.kind == "plain_with_lines":
-                    for i, item in enumerate(q.items, start=1):
-                        self._plain_para(item, with_answer_line=True, number=i)
+                    for i, item in enumerate(q.items):
+                        marks = item_marks[i] if item_marks else None
+                        if isinstance(item, dict):
+                            self._either_or_para(counter, item.get("a", ""), item.get("b", ""),
+                                                  with_answer_line=True, marks=marks)
+                        else:
+                            self._plain_para(item, with_answer_line=True, number=counter, marks=marks)
+                        counter += 1
                 elif q.kind == "true_false":
                     for item in q.items:
                         self._true_false_para(item)
@@ -418,7 +470,9 @@ class PaperBuilder:
                     pairs_a, pairs_b = q.items
                     self._match_table(pairs_a, pairs_b)
                 elif q.kind == "mcq":
-                    self._mcq_block(q.items)
+                    numbers = list(range(counter, counter + len(q.items)))
+                    self._mcq_block(q.items, numbers, item_marks=item_marks)
+                    counter += len(q.items)
                 elif q.kind == "named_picture":
                     for label, icon_path in q.items:
                         self._named_picture_row(label, icon_path)

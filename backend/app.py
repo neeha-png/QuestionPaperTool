@@ -423,6 +423,7 @@ def list_templates():
     try:
         rows = conn.execute(
             "SELECT mp.id, mp.name, mp.pattern, mp.assessment_title, mp.marks_total, "
+            "mp.numbering_style, mp.section_label_style, mp.numbering_scope, mp.marks_granularity, "
             "s.id as school_id, s.school_name, s.logo_path, s.header_logo_position FROM model_papers mp "
             "JOIN schools s ON s.id = mp.school_id ORDER BY s.school_name, mp.name"
         ).fetchall()
@@ -439,6 +440,12 @@ def list_templates():
             "default_marks_total": r["marks_total"] or 50,
             "has_logo": bool(r["logo_path"]),
             "logo_position": r["header_logo_position"] or "left",
+            # Only meaningful for editing an existing model paper (see Account's Edit
+            # button) -- not used by the upload-template dropdown itself.
+            "numbering_style": r["numbering_style"] or "roman",
+            "section_label_style": r["section_label_style"] or "roman",
+            "numbering_scope": r["numbering_scope"] or "per_section",
+            "marks_granularity": r["marks_granularity"] or "per_section",
         }
         for r in rows
     ]
@@ -608,6 +615,69 @@ def create_model_paper(body: ModelPaperRequest, request: Request):
     return {"id": new_id}
 
 
+@app.put("/api/model_papers/{model_paper_id}")
+def update_model_paper(model_paper_id: int, body: ModelPaperRequest, request: Request):
+    """Edits an existing model paper in place -- a teacher who picked the wrong format
+    knob (or just made a typo) when first setting one up needs a way back in, not just a
+    one-shot "Add a model paper" that's never editable again. Same validation as create;
+    the only real differences are an ownership check instead of an insert, and the
+    duplicate-name check excludes this row itself (renaming to the same name it already
+    has isn't a conflict)."""
+    if not body.name.strip():
+        raise HTTPException(status_code=400, detail="Give this model paper a name.")
+    if body.numbering_style not in ("roman", "arabic", "none"):
+        raise HTTPException(status_code=400, detail="numbering_style must be 'roman', 'arabic', or 'none'.")
+    if body.section_label_style not in ("roman", "letter", "arabic"):
+        raise HTTPException(status_code=400, detail="section_label_style must be 'roman', 'letter', or 'arabic'.")
+    if body.numbering_scope not in ("per_section", "continuous"):
+        raise HTTPException(status_code=400, detail="numbering_scope must be 'per_section' or 'continuous'.")
+    if body.marks_granularity not in ("per_section", "per_question"):
+        raise HTTPException(status_code=400, detail="marks_granularity must be 'per_section' or 'per_question'.")
+    if body.logo_position not in ("left", "center", "right"):
+        raise HTTPException(status_code=400, detail="logo_position must be 'left', 'center', or 'right'.")
+
+    is_default_combo = (
+        body.section_label_style == "roman"
+        and body.numbering_scope == "per_section"
+        and body.marks_granularity == "per_section"
+    )
+    pattern = "classroom" if is_default_combo else "board"
+
+    conn = db.get_db()
+    try:
+        current_user = auth.get_current_user(conn, request)
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Sign in to edit a model paper.")
+
+        row = conn.execute("SELECT school_id FROM model_papers WHERE id = ?", (model_paper_id,)).fetchone()
+        # 404, not 403, on a mismatched school -- same reasoning as papers/generate: don't
+        # leak whether a given model paper id exists to someone outside that school.
+        if row is None or row["school_id"] != current_user["school_id"]:
+            raise HTTPException(status_code=404, detail="Unknown model paper.")
+
+        existing = conn.execute(
+            "SELECT id FROM model_papers WHERE school_id = ? AND name = ? AND id != ?",
+            (current_user["school_id"], body.name.strip(), model_paper_id),
+        ).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="A model paper with that name already exists for your school.")
+
+        conn.execute(
+            "UPDATE model_papers SET name=?, assessment_title=?, marks_total=?, numbering_style=?, "
+            "pattern=?, section_label_style=?, numbering_scope=?, marks_granularity=? WHERE id=?",
+            (body.name.strip(), body.assessment_title.strip(), body.marks_total, body.numbering_style,
+             pattern, body.section_label_style, body.numbering_scope, body.marks_granularity, model_paper_id),
+        )
+        conn.execute(
+            "UPDATE schools SET header_logo_position = ? WHERE id = ?",
+            (body.logo_position, current_user["school_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"id": model_paper_id}
+
+
 @app.post("/api/upload")
 async def upload(request: Request, template_name: str = Form(...), files: list[UploadFile] = File(...)):
     if not os.environ.get("GEMINI_API_KEY"):
@@ -623,7 +693,8 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
     conn = db.get_db()
     try:
         model_paper = conn.execute(
-            "SELECT id, school_id FROM model_papers WHERE id = ?", (model_paper_id,)
+            "SELECT id, school_id, section_label_style, marks_granularity FROM model_papers WHERE id = ?",
+            (model_paper_id,),
         ).fetchone()
         if model_paper is None:
             raise HTTPException(status_code=400, detail=f"Unknown template: {template_name}")
@@ -641,7 +712,11 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
             image_paths.append(dest)
 
         try:
-            result = extract_paper(image_paths)
+            result = extract_paper(
+                image_paths,
+                section_label_style=model_paper["section_label_style"] or "roman",
+                marks_granularity=model_paper["marks_granularity"] or "per_section",
+            )
         except Exception as e:
             # Same reasoning as /api/model_papers/analyze: an unhandled exception here
             # (confirmed to happen for real -- a transient Gemini 503 "high demand"
@@ -699,8 +774,8 @@ async def generate(
             raise HTTPException(status_code=404, detail="Unknown session — please re-upload.")
 
         model_paper = conn.execute(
-            "SELECT mp.id, s.school_name, s.logo_path, s.header_logo_position FROM model_papers mp "
-            "JOIN schools s ON s.id = mp.school_id WHERE mp.id = ?", (model_paper_id,)
+            "SELECT mp.id, mp.numbering_scope, s.school_name, s.logo_path, s.header_logo_position "
+            "FROM model_papers mp JOIN schools s ON s.id = mp.school_id WHERE mp.id = ?", (model_paper_id,)
         ).fetchone()
         if model_paper is None:
             raise HTTPException(status_code=400, detail=f"Unknown template: {template_name}")
@@ -710,6 +785,7 @@ async def generate(
             "school_name": model_paper["school_name"],
             "logo_path": model_paper["logo_path"],
             "logo_position": model_paper["header_logo_position"],
+            "numbering_scope": model_paper["numbering_scope"],
         }
 
         paper, missing_icons = assemble_paper(

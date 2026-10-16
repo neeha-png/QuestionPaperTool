@@ -95,8 +95,8 @@
   </div>
 
   <div class="card" id="mp-review-step" style="display:none;">
-    <div style="font-weight:700; font-family:'Fraunces',serif; font-size:16px;">Review before saving</div>
-    <p style="margin:0; font-size:13px; color:var(--text-muted);">
+    <div style="font-weight:700; font-family:'Fraunces',serif; font-size:16px;" id="mp-review-heading">Review before saving</div>
+    <p style="margin:0; font-size:13px; color:var(--text-muted);" id="mp-review-subtext">
       Here's what we read from the format — fix anything that doesn't look right before saving.
     </p>
     <div id="mp-confidence-note" style="display:none;"></div>
@@ -152,6 +152,8 @@
 <script>
 let me = null;
 let mpFiles = [];
+let modelPapersCache = [];
+let editingModelPaperId = null; // null while creating a new model paper; set while editing an existing one
 
 async function load() {
   me = await currentUser();
@@ -215,6 +217,7 @@ async function loadModelPapers() {
   const list = document.getElementById("mp-list");
   if (!ok) { list.innerHTML = `<div class="error-note">Couldn't load model papers.</div>`; return; }
   const mine = data.filter(t => t.school_id === me.school_id);
+  modelPapersCache = mine;
   if (!mine.length) { list.innerHTML = `<p style="color:var(--text-muted); font-size:14px;">No model papers yet.</p>`; return; }
   list.innerHTML = mine.map(t => `
     <div class="mp-row">
@@ -222,8 +225,45 @@ async function loadModelPapers() {
         <div style="font-weight:700;">${escapeHtml(t.model_paper_name)}</div>
         <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${escapeHtml(t.default_assessment_title)}${t.default_marks_total ? ` · ${t.default_marks_total} marks` : ""}</div>
       </div>
-      <span class="pattern-badge ${t.pattern === "board" ? "board" : ""}">${t.pattern === "board" ? "Board-style" : "Classroom-style"}</span>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span class="pattern-badge ${t.pattern === "board" ? "board" : ""}">${t.pattern === "board" ? "Board-style" : "Classroom-style"}</span>
+        <button type="button" class="btn-ghost" style="padding:6px 14px; font-size:12px;" data-edit-mp="${t.id}">Edit</button>
+      </div>
     </div>`).join("");
+  list.querySelectorAll("[data-edit-mp]").forEach(btn => {
+    btn.addEventListener("click", () => startEditModelPaper(parseInt(btn.dataset.editMp, 10)));
+  });
+}
+
+// Lets a teacher fix a model paper they already saved -- e.g. the wrong numbering_scope
+// or section_label_style was picked initially, and papers generated under it have been
+// coming out wrong ever since. Jumps straight to the same review form "Analyze format"
+// produces, pre-filled with the saved values, skipping the upload/re-analyze step
+// entirely since there's nothing to re-read -- just values to correct.
+function startEditModelPaper(id) {
+  const t = modelPapersCache.find(x => x.id === id);
+  if (!t) return;
+  editingModelPaperId = id;
+
+  document.getElementById("mp_name").value = t.model_paper_name;
+  document.getElementById("mp_title").value = t.default_assessment_title;
+  document.getElementById("mp_marks").value = t.default_marks_total;
+  document.getElementById("mp_numbering").value = t.numbering_style;
+  document.getElementById("mp_section_label_style").value = t.section_label_style;
+  document.getElementById("mp_numbering_scope").value = t.numbering_scope;
+  document.getElementById("mp_marks_granularity").value = t.marks_granularity;
+  document.getElementById("mp_logo_position").value = t.logo_position;
+  document.getElementById("mp-confidence-note").style.display = "none";
+
+  document.getElementById("mp-review-heading").textContent = `Editing "${t.model_paper_name}"`;
+  document.getElementById("mp-review-subtext").textContent =
+    "Fix whatever's wrong, then save — this updates the model paper every teacher at your school already uses, not just a copy.";
+  document.getElementById("btn-save-mp").textContent = "Save changes";
+  document.getElementById("btn-start-over").textContent = "Cancel";
+
+  document.getElementById("mp-upload-step").style.display = "none";
+  document.getElementById("mp-review-step").style.display = "flex";
+  document.getElementById("mp-review-step").scrollIntoView({ behavior: "smooth" });
 }
 
 function escapeHtml(s) {
@@ -293,9 +333,19 @@ document.getElementById("btn-analyze-mp").addEventListener("click", async () => 
 
 // --- Step 2: review + save ---
 
+function resetModelPaperForm() {
+  editingModelPaperId = null;
+  document.getElementById("mp-review-heading").textContent = "Review before saving";
+  document.getElementById("mp-review-subtext").textContent =
+    "Here's what we read from the format — fix anything that doesn't look right before saving.";
+  document.getElementById("btn-save-mp").textContent = "Save model paper";
+  document.getElementById("btn-start-over").textContent = "Start over";
+}
+
 document.getElementById("btn-start-over").addEventListener("click", () => {
   mpFiles = [];
   renderMpFileList();
+  resetModelPaperForm();
   document.getElementById("mp-review-step").style.display = "none";
   document.getElementById("mp-upload-step").style.display = "flex";
 });
@@ -308,8 +358,7 @@ document.getElementById("btn-save-mp").addEventListener("click", async () => {
   const name = document.getElementById("mp_name").value.trim();
   if (!name) { errEl.textContent = "Give this model paper a name."; errEl.style.display = "block"; return; }
 
-  btn.disabled = true;
-  const { ok, data } = await apiSend("POST", "/api/model_papers", {
+  const body = {
     name,
     assessment_title: document.getElementById("mp_title").value.trim(),
     marks_total: parseInt(document.getElementById("mp_marks").value, 10) || 50,
@@ -318,13 +367,19 @@ document.getElementById("btn-save-mp").addEventListener("click", async () => {
     numbering_scope: document.getElementById("mp_numbering_scope").value,
     marks_granularity: document.getElementById("mp_marks_granularity").value,
     logo_position: document.getElementById("mp_logo_position").value,
-  });
+  };
+
+  btn.disabled = true;
+  const { ok, data } = editingModelPaperId
+    ? await apiSend("PUT", `/api/model_papers/${editingModelPaperId}`, body)
+    : await apiSend("POST", "/api/model_papers", body);
   btn.disabled = false;
 
   if (!ok) { errEl.textContent = apiErrorMessage(data); errEl.style.display = "block"; return; }
 
   mpFiles = [];
   renderMpFileList();
+  resetModelPaperForm();
   document.getElementById("mp-review-step").style.display = "none";
   document.getElementById("mp-upload-step").style.display = "flex";
   await loadModelPapers();
