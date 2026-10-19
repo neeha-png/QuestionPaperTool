@@ -369,15 +369,30 @@ class PaperBuilder:
         bracket = f"{marks}  (    )" if marks else "(    )"
         p.add_run(f"{text}\t{bracket}")
 
-    def _named_picture_row(self, label, icon_path):
-        table = self.doc.add_table(rows=1, cols=2)
+    def _named_picture_grid(self, items, per_row=2):
+        # items: list of (label, icon_path). Lays out `per_row` icon+blank pairs
+        # side by side per table row instead of one full-width row per picture --
+        # a "name the pictures" section is usually several same-sized items, and
+        # stacking them one-per-line burns pages for no reason.
+        n_rows = (len(items) + per_row - 1) // per_row
+        table = self.doc.add_table(rows=n_rows, cols=per_row * 2)
         remove_table_borders(table)
-        table.columns[0].width = Cm(3.2)
-        table.rows[0].cells[0].width = Cm(3.2)
-        icon_p = table.cell(0, 0).paragraphs[0]
-        icon_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        icon_p.add_run().add_picture(icon_path, width=Cm(2.6))
-        table.cell(0, 1).paragraphs[0].add_run(f"{label} __________________________")
+        set_fixed_table_width(table, self.usable_width)
+        icon_col_width = Cm(2.4)
+        label_col_width = (self.usable_width - icon_col_width * per_row) // per_row
+        col_widths = [icon_col_width, label_col_width] * per_row
+        for c, w in enumerate(col_widths):
+            table.columns[c].width = w
+        for idx, (label, icon_path) in enumerate(items):
+            r, pair = divmod(idx, per_row)
+            icon_cell = table.cell(r, pair * 2)
+            icon_cell.width = icon_col_width
+            icon_p = icon_cell.paragraphs[0]
+            icon_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            icon_p.add_run().add_picture(icon_path, width=Cm(2.0))
+            label_cell = table.cell(r, pair * 2 + 1)
+            label_cell.width = label_col_width
+            label_cell.paragraphs[0].add_run(f"{label} ______________")
         self.doc.add_paragraph()
 
     def _picture_fill_blank_item(self, before, after, icon_path):
@@ -474,8 +489,7 @@ class PaperBuilder:
                     self._mcq_block(q.items, numbers, item_marks=item_marks)
                     counter += len(q.items)
                 elif q.kind == "named_picture":
-                    for label, icon_path in q.items:
-                        self._named_picture_row(label, icon_path)
+                    self._named_picture_grid(q.items)
                 elif q.kind == "picture_fill_blank":
                     for item in q.items:
                         self._picture_fill_blank_item(
