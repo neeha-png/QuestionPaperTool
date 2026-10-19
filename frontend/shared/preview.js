@@ -53,13 +53,17 @@ function previewHeaderHtml(header) {
 // paper_builder.py), so it has no business appearing in a "what will actually print"
 // preview. Same reasoning applies to every fallback below: show nothing rather than an
 // explanatory note, unless the real document itself prints something in that spot.
-function previewSectionHtml(section) {
-  const title = `
+function previewSectionHtml(section, showHeading, counterRef) {
+  // showHeading is false for a later block of a subject that already printed its
+  // heading (mirrors paper_builder.py's build(): one subject can span several section
+  // objects -- MCQ block, then short-answer block, etc -- that share the same
+  // roman/title and must only print that heading once, not once per block.
+  const title = showHeading ? `
     <div style="display:flex; justify-content:space-between; font-weight:700; font-family:'Baloo 2',sans-serif; font-size:14px; margin-bottom:8px;">
       <span>${escapePreview(section.roman)}. ${escapePreview(section.title)}</span>
       <span>(${escapePreview(section.marks)})</span>
-    </div>`;
-  return title + previewPassageHtml(section.passage) + previewReferenceTableHtml(section.reference_table) + previewBodyHtml(section);
+    </div>` : "";
+  return title + previewPassageHtml(section.passage) + previewReferenceTableHtml(section.reference_table) + previewBodyHtml(section, counterRef);
 }
 
 function previewPassageHtml(text) {
@@ -76,27 +80,38 @@ function previewReferenceTableHtml(grid) {
   return `<table style="border-collapse:collapse; margin:0 0 10px;">${rows}</table>`;
 }
 
-function previewBodyHtml(section) {
+function previewMarksSpan(marks) {
+  return marks ? `<span style="font-weight:700; margin-left:10px;">${escapePreview(marks)}</span>` : "";
+}
+
+function previewBodyHtml(section, counterRef) {
   const kind = section.kind;
   const items = section.items;
+  const itemMarks = section.item_marks;
 
   if (kind === "plain" || kind === "plain_with_lines" || kind === "two_col") {
     // A "plain" section with a reference_table and no items (e.g. "circle the matching
     // letters in the grid above") has already shown its real content via the grid —
     // nothing else prints below it, so show nothing else here either.
     if ((!items || !items.length) && section.reference_table) return "";
+    // "two_col" doesn't carry renderer-assigned numbers (paper_builder.py's _two_col_table
+    // lays it out as an unnumbered two-column table), so it must not consume the shared
+    // continuous counter either -- only advance counterRef for kinds that actually number.
+    const numbered = kind !== "two_col";
     const rows = (items || []).map((text, i) => {
+      const n = numbered ? counterRef.value++ : null;
+      const marks = itemMarks ? itemMarks[i] : null;
       const lineStyle = kind === "plain_with_lines" ? "border-bottom:1px solid var(--border); margin-bottom:10px;" : "";
       if (text && typeof text === "object") {
         // Either/Or alternative pair -- mirrors paper_builder.py's _either_or_para().
         return `<div style="padding:4px 0; ${lineStyle}">
-          <div>${i + 1}. A. ${escapePreview(text.a)}</div>
+          <div>${n}. A. ${escapePreview(text.a)}${previewMarksSpan(marks)}</div>
           <div style="text-align:center; font-style:italic; margin:4px 0;">Or</div>
           <div>B. ${escapePreview(text.b)}</div>
         </div>`;
       }
       return `<div style="padding:4px 0; ${lineStyle}">
-        ${i + 1}. ${escapePreview(text)}
+        ${numbered ? `${n}. ` : ""}${escapePreview(text)}${previewMarksSpan(marks)}
       </div>`;
     }).join("");
     return `<div>${rows}</div>`;
@@ -104,11 +119,14 @@ function previewBodyHtml(section) {
 
   if (kind === "true_false") {
     // Mirrors paper_builder.py's _true_false_para(): bracket flush right, no number.
-    const rows = (items || []).map((text) => `
+    const rows = (items || []).map((text, i) => {
+      const marks = itemMarks ? itemMarks[i] : null;
+      return `
       <div style="display:flex; justify-content:space-between; gap:10px; padding:4px 0;">
         <span>${escapePreview(text)}</span>
-        <span>(&nbsp;&nbsp;&nbsp;&nbsp;)</span>
-      </div>`).join("");
+        <span>${marks ? escapePreview(marks) + "&nbsp;&nbsp;" : ""}(&nbsp;&nbsp;&nbsp;&nbsp;)</span>
+      </div>`;
+    }).join("");
     return `<div>${rows}</div>`;
   }
 
@@ -133,11 +151,13 @@ function previewBodyHtml(section) {
 
   if (kind === "mcq") {
     const blocks = (items || []).map((it, i) => {
+      const n = counterRef.value++;
+      const marks = itemMarks ? itemMarks[i] : null;
       const opts = (it.options || []).map((opt, j) =>
         `<span style="margin-right:16px;">(${String.fromCharCode(97 + j)}) ${escapePreview(opt)}</span>`
       ).join("");
       return `<div style="margin-bottom:10px;">
-        <div>${i + 1}. ${escapePreview(it.question || "")}</div>
+        <div>${n}. ${escapePreview(it.question || "")}${previewMarksSpan(marks)}</div>
         <div style="padding-left:16px; font-size:13px; margin-top:2px;">${opts}</div>
       </div>`;
     }).join("");
@@ -234,7 +254,23 @@ function escapePreview(s) {
 // (named_picture / picture_fill_blank) using the same lookup + cache the review editor
 // uses, so a preview and a review screen never show contradictory icon results.
 function renderPreviewDoc(container, extraction, header) {
-  const sectionsHtml = (extraction.sections || []).map(s => `<div style="margin:18px 0;">${previewSectionHtml(s)}</div>`).join("");
+  // Mirrors paper_builder.py's build(): one subject can span several section objects
+  // that share the same roman/title (MCQ block, then short-answer block, ...) -- only
+  // the first prints the heading, and question numbering either restarts per subject
+  // or runs continuously across the whole paper, per the model paper's numbering_scope.
+  const continuous = header.numbering_scope === "continuous";
+  let counter = 1;
+  let lastKey = null;
+  const counterRef = { value: counter };
+  const sectionsHtml = (extraction.sections || []).map(s => {
+    const key = `${s.roman}|${s.title}`;
+    const showHeading = key !== lastKey;
+    if (showHeading) {
+      lastKey = key;
+      if (!continuous) counterRef.value = 1;
+    }
+    return `<div style="margin:18px 0;">${previewSectionHtml(s, showHeading, counterRef)}</div>`;
+  }).join("");
   container.innerHTML = `
     <div class="card" style="max-width:640px; margin:0 auto; padding:32px;">
       ${previewHeaderHtml(header)}

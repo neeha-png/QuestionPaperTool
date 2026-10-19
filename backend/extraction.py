@@ -54,7 +54,14 @@ _SECTION_LABEL_SENTENCES = {
 }
 
 _MARKS_GRANULARITY_SENTENCES = {
-    "per_section": "",
+    "per_section": (
+        "\n- This paper shows only one marks value per section (e.g. \"(2M)\" next to the "
+        "section heading), not a separate value next to each question. Always omit "
+        "\"item_marks\" (set it null) on every section -- do NOT compute or guess one by "
+        "splitting the section's total evenly across its items (e.g. a \"(2M)\" section "
+        "with 4 items is NOT \"0.5M\" per item unless that 0.5M is actually printed next "
+        "to that specific item); that's inventing marks notation the paper never showed."
+    ),
     "per_question": (
         "\n- This paper shows a marks value next to each individual question, not just "
         "once per section. In addition to the section's own overall \"marks\" field, give "
