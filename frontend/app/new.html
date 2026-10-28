@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>New paper — PaperCraft</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,600;0,700;1,600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/shared/style.css?v=folio3">
+<link rel="stylesheet" href="/shared/style.css?v=folio4">
 <style>
   .dropzone {
     border: 2px dashed var(--border); border-radius: var(--radius-md); padding: 1.4rem 1rem;
@@ -243,14 +243,13 @@
 
 <script src="/shared/api.js?v=7"></script>
 <script src="/shared/mascot.js?v=8"></script>
-<script src="/shared/review_editor.js?v=8"></script>
+<script src="/shared/review_editor.js?v=9"></script>
 <script src="/shared/preview.js?v=9"></script>
 <script>
 let sessionId = null;
 let extraction = null;
 let selectedFiles = [];
 let templatesData = [];
-let sectionModes = []; // per-section "structured" | "raw", parallel to extraction.sections
 let currentSchoolId = null;
 
 (async () => { renderNavUser(await currentUser()); })();
@@ -283,7 +282,6 @@ const templatesReady = loadTemplates();
 
   sessionId = data.id;
   extraction = data.extraction;
-  sectionModes = extraction.sections.map(() => "structured");
 
   const sel = document.getElementById("template");
   sel.value = data.model_paper_id;
@@ -463,7 +461,6 @@ document.getElementById("btn-upload").addEventListener("click", async () => {
   }
   sessionId = data.session_id;
   extraction = data.extraction;
-  sectionModes = extraction.sections.map(() => "structured");
   status.textContent = "";
   showReview();
 });
@@ -482,7 +479,7 @@ function showReview(saved) {
   document.getElementById("assessment_title").value = (saved && saved.assessment_title) || tpl.default_assessment_title || "";
   document.getElementById("marks_total").value = (saved && saved.marks_total) || tpl.default_marks_total || 50;
 
-  renderSections(document.getElementById("sections"), extraction, sectionModes);
+  renderSections(document.getElementById("sections"), extraction);
   loadLogoCard(tpl.school_id);
 
   goToStep("step-review");
@@ -529,7 +526,6 @@ document.getElementById("logo-file").addEventListener("change", async () => {
 // --- Preview step ---
 
 document.getElementById("btn-to-preview").addEventListener("click", () => {
-  commitAnyRawSections();
   const header = {
     school_name: currentTemplate().school_name,
     logo_url: currentSchoolId ? `/api/schools/${currentSchoolId}/logo?t=${Date.now()}` : null,
@@ -545,25 +541,6 @@ document.getElementById("btn-to-preview").addEventListener("click", () => {
 });
 document.getElementById("btn-back-to-review").addEventListener("click", () => goToStep("step-review"));
 document.getElementById("btn-back-to-upload").addEventListener("click", () => goToStep("step-upload"));
-
-function commitAnyRawSections() {
-  // Any section still showing its raw-JSON escape hatch hasn't committed that text back
-  // into `extraction` yet (that only happens on "Back to structured view") — do it now
-  // so Preview/Generate always reflect what's actually on screen.
-  const rawTextareas = document.querySelectorAll("#sections [data-raw-json]");
-  let rawIdx = 0;
-  for (let i = 0; i < sectionModes.length; i++) {
-    if (sectionModes[i] !== "raw") continue;
-    const ta = rawTextareas[rawIdx++];
-    try {
-      const parsed = JSON.parse(ta.value);
-      extraction.sections[i].items = parsed.items;
-      if ("reference_table" in parsed) extraction.sections[i].reference_table = parsed.reference_table;
-      if ("passage" in parsed) extraction.sections[i].passage = parsed.passage;
-    }
-    catch (e) { alert(`Section ${extraction.sections[i].roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`); throw e; }
-  }
-}
 
 // --- Generate + Download steps ---
 

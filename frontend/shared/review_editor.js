@@ -2,8 +2,7 @@
 // extraction JSON in a textarea. Plain vanilla JS, no framework: each section re-renders
 // its own small area on structural changes (add/remove row); plain text edits mutate the
 // underlying `extraction` object directly without a re-render, so inputs never lose focus
-// mid-keystroke. Every section keeps a collapsed "Edit raw JSON" escape hatch, since the
-// structured forms below don't (and don't need to) cover every possible edge case.
+// mid-keystroke.
 
 const ICON_LOOKUP_CACHE = new Map();
 
@@ -396,14 +395,14 @@ function ensureItemsShape(kind, items) {
 
 // Renders every section into `container`, each as its own card with a structured editor
 // (or, for kinds with no editor — picture_blank / heading_only — just an explanatory
-// note) plus a per-section "Edit raw JSON" toggle. Mutates `extraction` in place.
-function renderSections(container, extraction, sectionModes) {
+// note). Mutates `extraction` in place.
+function renderSections(container, extraction) {
   container.innerHTML = "";
   extraction.sections.forEach((section, idx) => {
     const card = document.createElement("div");
     card.className = "card";
     container.appendChild(card);
-    renderSectionCard(card, extraction, idx, sectionModes);
+    renderSectionCard(card, extraction, idx);
   });
 }
 
@@ -455,11 +454,10 @@ function wireAddPassageLink(btn, section) {
   });
 }
 
-function renderSectionCard(card, extraction, idx, sectionModes) {
+function renderSectionCard(card, extraction, idx) {
   const section = extraction.sections[idx];
   const editor = KIND_EDITORS[section.kind];
-  const mode = sectionModes[idx] || "structured";
-  const rerenderThisCard = () => renderSectionCard(card, extraction, idx, sectionModes);
+  const rerenderThisCard = () => renderSectionCard(card, extraction, idx);
 
   const header = `
     <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -475,12 +473,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
   `;
 
   let bodyHtml;
-  if (mode === "raw") {
-    const rawValue = { items: section.items === undefined ? null : section.items };
-    if (section.reference_table) rawValue.reference_table = section.reference_table;
-    if (section.passage) rawValue.passage = section.passage;
-    bodyHtml = `<textarea data-raw-json rows="8">${JSON.stringify(rawValue, null, 2)}</textarea>`;
-  } else if (editor) {
+  if (editor) {
     const items = ensureItemsShape(section.kind, section.items);
     section.items = items;
     bodyHtml = `<div data-kind-body>${editor.render(items)}</div>`;
@@ -490,12 +483,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
     </div>`;
   }
 
-  const footer = `<div class="section-footer">
-    <span></span>
-    <button type="button" class="raw-json-toggle" data-action="toggle-raw">${mode === "raw" ? "Back to structured view" : "Edit raw JSON"}</button>
-  </div>`;
-
-  card.innerHTML = header + bodyHtml + footer;
+  card.innerHTML = header + bodyHtml;
 
   card.querySelector("[data-marks]").addEventListener("input", (e) => { section.marks = e.target.value; });
 
@@ -506,27 +494,7 @@ function renderSectionCard(card, extraction, idx, sectionModes) {
     wireAddPassageLink(card.querySelector('[data-action="add-passage"]'), section);
   }
 
-  const toggleBtn = card.querySelector('[data-action="toggle-raw"]');
-  toggleBtn.addEventListener("click", () => {
-    if (mode === "raw") {
-      const raw = card.querySelector("[data-raw-json]").value;
-      try {
-        const parsed = JSON.parse(raw);
-        section.items = parsed.items;
-        if ("reference_table" in parsed) section.reference_table = parsed.reference_table;
-        if ("passage" in parsed) section.passage = parsed.passage;
-      } catch (e) {
-        alert(`Section ${section.roman}: that doesn't look like valid JSON. Fix it or leave it as-is.`);
-        return;
-      }
-      sectionModes[idx] = "structured";
-    } else {
-      sectionModes[idx] = "raw";
-    }
-    renderSectionCard(card, extraction, idx, sectionModes);
-  });
-
-  if (mode === "structured" && editor) {
+  if (editor) {
     editor.wire(card.querySelector("[data-kind-body]"), section.items, rerenderThisCard);
   }
 }
