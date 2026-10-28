@@ -330,7 +330,22 @@ fileInput.addEventListener("change", () => { addFiles(fileInput.files); fileInpu
 ["dragleave", "drop"].forEach(evt => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); }));
 dropzone.addEventListener("drop", (e) => { addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith("image/"))); });
 
-function addFiles(fileList) { for (const f of fileList) selectedFiles.push(f); renderPhotoList(); }
+const MAX_PHOTOS = 10;
+
+function addFiles(fileList) {
+  const errorEl = document.getElementById("upload-error");
+  const room = MAX_PHOTOS - selectedFiles.length;
+  const incoming = [...fileList];
+  const accepted = incoming.slice(0, Math.max(room, 0));
+  for (const f of accepted) selectedFiles.push(f);
+  if (incoming.length > accepted.length) {
+    errorEl.textContent = `You can upload up to ${MAX_PHOTOS} photos at a time — ${incoming.length - accepted.length} photo(s) weren't added.`;
+    errorEl.style.display = "block";
+  } else {
+    errorEl.style.display = "none";
+  }
+  renderPhotoList();
+}
 function removeFile(idx) { selectedFiles.splice(idx, 1); renderPhotoList(); }
 function renderPhotoList() {
   photoList.innerHTML = selectedFiles.map((f, i) =>

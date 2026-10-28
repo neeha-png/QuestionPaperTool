@@ -98,6 +98,19 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     expires_at TEXT NOT NULL
 );
+
+-- One row per successful Gemini-backed call (photo extraction, model-paper pattern
+-- analysis) -- see rate_limit.py. user_id is set for a signed-in caller; NULL + an IP
+-- for a guest upload, since uploading doesn't require an account.
+CREATE TABLE IF NOT EXISTS generation_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER REFERENCES users(id),
+    ip_address TEXT,
+    endpoint TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_generation_log_user ON generation_log(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_generation_log_ip ON generation_log(ip_address, created_at);
 """
 
 

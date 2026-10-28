@@ -30,6 +30,7 @@ from pydantic import BaseModel
 
 import auth
 import db
+import rate_limit
 from extraction import extract_paper, extract_pattern
 from assemble import assemble_paper
 from diagrams import lookup_icon, register_icon, ICONS_DIR
@@ -45,6 +46,9 @@ LOGOS_DIR = os.path.join(HERE, "logos")
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 os.makedirs(GENERATED_DIR, exist_ok=True)
 os.makedirs(LOGOS_DIR, exist_ok=True)
+
+MAX_PHOTOS = 10  # per upload/analyze call -- a bigger batch costs more in one Gemini
+                  # call and a real paper is never longer than this in practice
 
 
 def _find_soffice():
@@ -522,11 +526,14 @@ async def analyze_model_paper(request: Request, files: list[UploadFile] = File(.
     app). Does not persist the uploaded files -- analyzed in memory and discarded."""
     if not os.environ.get("GEMINI_API_KEY"):
         raise HTTPException(status_code=400, detail="GEMINI_API_KEY is not set. See README.md for how to get one.")
+    if len(files) > MAX_PHOTOS:
+        raise HTTPException(status_code=400, detail=f"Upload at most {MAX_PHOTOS} photos at a time.")
     conn = db.get_db()
     try:
         current_user = auth.get_current_user(conn, request)
         if current_user is None:
             raise HTTPException(status_code=401, detail="Sign in to add a model paper.")
+        rate_limit.enforce(conn, current_user["id"], request.client.host)
     finally:
         conn.close()
 
@@ -538,7 +545,7 @@ async def analyze_model_paper(request: Request, files: list[UploadFile] = File(.
         file_data.append((await f.read(), content_type if content_type == "application/pdf" else "image/jpeg"))
 
     try:
-        return extract_pattern(file_data)
+        result = extract_pattern(file_data)
     except Exception as e:
         # Broad on purpose: a Gemini API error, a malformed response, or anything else
         # here should still come back as a clean JSON error the frontend can show --
@@ -547,6 +554,13 @@ async def analyze_model_paper(request: Request, files: list[UploadFile] = File(.
         # a real multi-photo upload just hit. Logged server-side for diagnosis too.
         print(f"[model_papers/analyze] {type(e).__name__}: {e}")
         raise HTTPException(status_code=502, detail=f"Couldn't analyze that file: {e}")
+
+    conn = db.get_db()
+    try:
+        rate_limit.log(conn, current_user["id"], request.client.host, "model_papers/analyze")
+    finally:
+        conn.close()
+    return result
 
 
 @app.post("/api/model_papers")
@@ -685,6 +699,8 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
             status_code=400,
             detail="GEMINI_API_KEY is not set. See README.md for how to get one.",
         )
+    if len(files) > MAX_PHOTOS:
+        raise HTTPException(status_code=400, detail=f"Upload at most {MAX_PHOTOS} photos at a time.")
     try:
         model_paper_id = int(template_name)
     except ValueError:
@@ -699,6 +715,7 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
         if model_paper is None:
             raise HTTPException(status_code=400, detail=f"Unknown template: {template_name}")
         current_user = auth.get_current_user(conn, request)  # optional — guests may upload
+        rate_limit.enforce(conn, current_user["id"] if current_user else None, request.client.host)
 
         paper_id = uuid.uuid4().hex
         session_dir = os.path.join(UPLOADS_DIR, paper_id)
@@ -724,6 +741,8 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
             # can only show as "Something went wrong". Return a clean message instead.
             print(f"[upload] {type(e).__name__}: {e}")
             raise HTTPException(status_code=502, detail=f"Couldn't read these photos right now: {e}")
+
+        rate_limit.log(conn, current_user["id"] if current_user else None, request.client.host, "upload")
 
         conn.execute(
             "INSERT INTO papers (id, school_id, model_paper_id, created_by_user_id, status, "

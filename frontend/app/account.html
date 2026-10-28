@@ -284,7 +284,22 @@ mpDropzone.addEventListener("drop", (e) => {
   addMpFiles([...e.dataTransfer.files].filter(f => f.type.startsWith("image/") || f.type === "application/pdf"));
 });
 
-function addMpFiles(fileList) { for (const f of fileList) mpFiles.push(f); renderMpFileList(); }
+const MAX_MP_PHOTOS = 10;
+
+function addMpFiles(fileList) {
+  const errEl = document.getElementById("mp-analyze-error");
+  const room = MAX_MP_PHOTOS - mpFiles.length;
+  const incoming = [...fileList];
+  const accepted = incoming.slice(0, Math.max(room, 0));
+  for (const f of accepted) mpFiles.push(f);
+  if (incoming.length > accepted.length) {
+    errEl.textContent = `You can upload up to ${MAX_MP_PHOTOS} files at a time — ${incoming.length - accepted.length} weren't added.`;
+    errEl.style.display = "block";
+  } else {
+    errEl.style.display = "none";
+  }
+  renderMpFileList();
+}
 function removeMpFile(idx) { mpFiles.splice(idx, 1); renderMpFileList(); }
 function renderMpFileList() {
   const list = document.getElementById("mp-file-list");
