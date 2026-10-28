@@ -196,10 +196,65 @@ def lookup_icon(term):
 
 def register_icon(term, filename):
     """Adds a newly-sourced icon (already saved as ICONS_DIR/filename) to the manifest,
-    keyed by lowercased term, so future papers reuse it instead of re-sourcing."""
+    keyed by lowercased term, so future papers reuse it instead of re-sourcing.
+
+    Also mirrors the icon file and the updated manifest into Supabase Storage -- the
+    git-committed icon library (everything seeded before this ran) ships with the code
+    and needs no persistence of its own, but a teacher's freshly-uploaded icon is a
+    runtime write to local disk, which doesn't survive a restart on Render. Storage is
+    the durable copy; sync_custom_icons_from_storage() restores it to local disk (so the
+    existing ICONS_DIR static mount can keep serving it unchanged) on the next startup."""
     manifest = _load_manifest()
     manifest[term.strip().lower()] = filename
     _save_manifest(manifest)
+
+    try:
+        import storage
+        with open(os.path.join(ICONS_DIR, filename), "rb") as f:
+            storage.upload(f"icons/{filename}", f.read(), content_type="image/png")
+        with open(MANIFEST_PATH, "rb") as f:
+            storage.upload("icons/manifest.json", f.read(), content_type="application/json")
+    except Exception as e:
+        # Local disk + the in-memory manifest are already updated, so this icon works
+        # for the rest of this process's life either way -- a Storage hiccup here
+        # shouldn't fail the upload the teacher is actively waiting on. It just means
+        # this one icon won't survive the next restart, same as before this existed.
+        print(f"[register_icon] Storage sync failed (non-fatal): {type(e).__name__}: {e}")
+
+
+def sync_custom_icons_from_storage():
+    """Called once at startup: restores any teacher-uploaded icons from Storage that
+    aren't already on local disk (e.g. after a fresh deploy wiped it), merging Storage's
+    manifest.json into the local one rather than overwriting it, since the local one
+    (git-committed) already has the full seeded library Storage never holds a copy of."""
+    import storage
+    try:
+        remote_manifest_bytes = storage.download("icons/manifest.json")
+    except Exception as e:
+        print(f"[sync_custom_icons_from_storage] couldn't reach Storage (non-fatal): {type(e).__name__}: {e}")
+        return
+    if remote_manifest_bytes is None:
+        return
+
+    remote_manifest = json.loads(remote_manifest_bytes)
+    local_manifest = _load_manifest()
+    new_terms = {k: v for k, v in remote_manifest.items() if k not in local_manifest}
+    if not new_terms:
+        return
+
+    for term, filename in new_terms.items():
+        local_path = os.path.join(ICONS_DIR, filename)
+        if os.path.exists(local_path):
+            continue
+        data = storage.download(f"icons/{filename}")
+        if data is None:
+            continue
+        with open(local_path, "wb") as f:
+            f.write(data)
+
+    local_manifest.update(new_terms)
+    _save_manifest(local_manifest)
+    print(f"[sync_custom_icons_from_storage] restored {len(new_terms)} icon(s) from Storage")
 
 
 if __name__ == "__main__":

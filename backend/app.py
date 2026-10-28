@@ -13,11 +13,13 @@ whoever generated it. See the plan's "UI mockup — confirmed direction" for why
 public "try before you commit" funnel).
 """
 
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import uuid
 from contextlib import asynccontextmanager
 
@@ -31,21 +33,19 @@ from pydantic import BaseModel
 import auth
 import db
 import rate_limit
+import storage
 from extraction import extract_paper, extract_pattern
 from assemble import assemble_paper
-from diagrams import lookup_icon, register_icon, ICONS_DIR
+from diagrams import lookup_icon, register_icon, sync_custom_icons_from_storage, ICONS_DIR
 from paper_builder import PaperBuilder
-
-load_dotenv()
 
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(HERE)
-UPLOADS_DIR = os.path.join(HERE, "uploads")
-GENERATED_DIR = os.path.join(HERE, "generated")
-LOGOS_DIR = os.path.join(HERE, "logos")
-os.makedirs(UPLOADS_DIR, exist_ok=True)
-os.makedirs(GENERATED_DIR, exist_ok=True)
-os.makedirs(LOGOS_DIR, exist_ok=True)
+# Explicit path, not load_dotenv()'s default auto-search -- confirmed that search can
+# fail to find backend/.env depending on how this process was launched (e.g. uvicorn
+# --reload --app-dir backend from the project root), silently leaving DATABASE_URL and
+# friends unset instead of raising anything obviously wrong.
+load_dotenv(os.path.join(HERE, ".env"))
 
 MAX_PHOTOS = 10  # per upload/analyze call -- a bigger batch costs more in one Gemini
                   # call and a real paper is never longer than this in practice
@@ -68,32 +68,10 @@ def _find_soffice():
     return None
 
 
-def _sweep_orphan_files():
-    """Delete uploads/generated entries with no matching `papers` row — cheap to do
-    on every startup, and the alternative (never cleaning up) grows without bound."""
-    conn = db.get_db()
-    try:
-        rows = conn.execute("SELECT upload_dir, generated_docx_path FROM papers").fetchall()
-    finally:
-        conn.close()
-    known_uploads = {os.path.normpath(r["upload_dir"]) for r in rows if r["upload_dir"]}
-    known_generated = {os.path.normpath(r["generated_docx_path"]) for r in rows if r["generated_docx_path"]}
-
-    for entry in os.listdir(UPLOADS_DIR):
-        full = os.path.normpath(os.path.join(UPLOADS_DIR, entry))
-        if full not in known_uploads:
-            shutil.rmtree(full, ignore_errors=True)
-
-    for entry in os.listdir(GENERATED_DIR):
-        full = os.path.normpath(os.path.join(GENERATED_DIR, entry))
-        if full not in known_generated:
-            os.remove(full)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
-    _sweep_orphan_files()
+    sync_custom_icons_from_storage()
     yield
 
 
@@ -397,10 +375,12 @@ def get_paper(paper_id: str, request: Request):
 
 @app.delete("/api/papers/{paper_id}")
 def delete_paper(paper_id: str, request: Request):
-    """Deletes a paper permanently -- the "Delete" action in My Papers. Removes its
-    uploaded photos and any generated .docx/.pdf immediately rather than waiting for the
-    next startup's orphan sweep (_sweep_orphan_files), since a teacher who just asked to
-    delete something expects it gone now, not "eventually"."""
+    """Deletes a paper permanently -- the "Delete" action in My Papers. Removes any
+    generated .docx/.pdf from Storage immediately rather than waiting for the next
+    startup's orphan sweep, since a teacher who just asked to delete something expects
+    it gone now, not "eventually". upload_dir cleanup is for papers migrated from before
+    uploaded photos became purely transient (see /api/upload) -- harmless no-op for any
+    paper generated since then, since nothing persists there anymore."""
     conn = db.get_db()
     try:
         current_user = auth.get_current_user(conn, request)
@@ -414,13 +394,13 @@ def delete_paper(paper_id: str, request: Request):
     finally:
         conn.close()
 
-    if row["upload_dir"]:
+    if row["upload_dir"] and os.path.exists(row["upload_dir"]):
         shutil.rmtree(row["upload_dir"], ignore_errors=True)
-    if row["generated_docx_path"] and os.path.exists(row["generated_docx_path"]):
-        os.remove(row["generated_docx_path"])
-    pdf_path = os.path.join(GENERATED_DIR, f"{paper_id}.pdf")
-    if os.path.exists(pdf_path):
-        os.remove(pdf_path)
+    for storage_path in (f"generated/{paper_id}.docx", f"generated/{paper_id}.pdf"):
+        try:
+            storage.delete(storage_path)
+        except Exception:
+            pass  # nothing to delete, or it's already gone -- not worth failing the request over
 
     return {"ok": True}
 
@@ -459,11 +439,32 @@ def list_templates():
     ]
 
 
+def _is_local_logo_path(logo_path: str) -> bool:
+    # Pre-migrated school logos (templates/*.jpeg) are git-committed static assets,
+    # shipped with the code same as the icon library -- read straight off local disk.
+    # Anything else is a teacher-uploaded logo, which needs real persistence (Render's
+    # disk doesn't survive a restart) -- those live in Supabase Storage instead, under
+    # "logos/...".
+    normalized = logo_path.replace("\\", "/")
+    return normalized.startswith("templates/")
+
+
+def _resolve_logo_source(logo_path: str):
+    """Returns whatever paper_builder.py's add_picture() call can take directly -- a
+    local path string for a git-committed template logo, or a BytesIO of the Storage
+    object for a teacher-uploaded one (python-docx's add_picture() accepts either)."""
+    if _is_local_logo_path(logo_path):
+        return os.path.join(ROOT, logo_path)
+    data = storage.download(logo_path)
+    if data is None:
+        raise HTTPException(status_code=500, detail="This school's logo is missing — try re-uploading it in Account.")
+    return io.BytesIO(data)
+
+
 @app.get("/api/schools/{school_id}/logo")
 def get_school_logo(school_id: int):
-    """Serves whichever file schools.logo_path currently points to -- works whether
-    that's the pre-migrated templates/ file or a freshly uploaded one under backend/logos/,
-    since both are stored as a path relative to the project root."""
+    """Serves whichever logo schools.logo_path currently points to -- a git-committed
+    templates/ file (read off disk) or a teacher-uploaded one (read from Storage)."""
     conn = db.get_db()
     try:
         row = conn.execute("SELECT logo_path FROM schools WHERE id = ?", (school_id,)).fetchone()
@@ -471,10 +472,20 @@ def get_school_logo(school_id: int):
         conn.close()
     if row is None or not row["logo_path"]:
         raise HTTPException(status_code=404, detail="No logo set for this school yet.")
-    abs_path = os.path.join(ROOT, row["logo_path"])
-    if not os.path.exists(abs_path):
-        raise HTTPException(status_code=404, detail="Logo file is missing on disk.")
-    return FileResponse(abs_path)
+
+    logo_path = row["logo_path"]
+    if _is_local_logo_path(logo_path):
+        abs_path = os.path.join(ROOT, logo_path)
+        if not os.path.exists(abs_path):
+            raise HTTPException(status_code=404, detail="Logo file is missing on disk.")
+        return FileResponse(abs_path)
+
+    data = storage.download(logo_path)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Logo file is missing.")
+    ext = os.path.splitext(logo_path)[1].lower()
+    media_type = "image/png" if ext == ".png" else "image/jpeg"
+    return Response(content=data, media_type=media_type)
 
 
 @app.post("/api/schools/{school_id}/logo")
@@ -497,12 +508,11 @@ async def upload_school_logo(school_id: int, request: Request, file: UploadFile 
             raise HTTPException(status_code=404, detail="Unknown school.")
 
         fname = f"{school_id}_{uuid.uuid4().hex[:8]}{ext}"
-        dest = os.path.join(LOGOS_DIR, fname)
-        with open(dest, "wb") as out:
-            shutil.copyfileobj(file.file, out)
-        rel_path = os.path.join("backend", "logos", fname)
+        storage_path = f"logos/{fname}"
+        content_type = "image/png" if ext == ".png" else "image/jpeg"
+        storage.upload(storage_path, await file.read(), content_type=content_type)
 
-        conn.execute("UPDATE schools SET logo_path = ? WHERE id = ?", (rel_path, school_id))
+        conn.execute("UPDATE schools SET logo_path = ? WHERE id = ?", (storage_path, school_id))
         conn.commit()
     finally:
         conn.close()
@@ -722,29 +732,34 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
         rate_limit.enforce(conn, current_user["id"] if current_user else None, request.client.host)
 
         paper_id = uuid.uuid4().hex
-        session_dir = os.path.join(UPLOADS_DIR, paper_id)
-        os.makedirs(session_dir, exist_ok=True)
 
-        image_paths = []
-        for f in files:
-            dest = os.path.join(session_dir, f.filename)
-            with open(dest, "wb") as out:
-                shutil.copyfileobj(f.file, out)
-            image_paths.append(dest)
+        # The uploaded photos are only ever needed transiently, for this one extraction
+        # call -- nothing re-reads them afterward (see the papers.upload_dir column's
+        # only other uses: a cleanup sweep and a delete-paper handler, neither of which
+        # reads photo content). A real temp dir, cleaned up here regardless of outcome,
+        # means there's nothing to persist to Storage for these at all.
+        with tempfile.TemporaryDirectory() as session_dir:
+            image_paths = []
+            for f in files:
+                dest = os.path.join(session_dir, f.filename)
+                with open(dest, "wb") as out:
+                    shutil.copyfileobj(f.file, out)
+                image_paths.append(dest)
 
-        try:
-            result = extract_paper(
-                image_paths,
-                section_label_style=model_paper["section_label_style"] or "roman",
-                marks_granularity=model_paper["marks_granularity"] or "per_section",
-            )
-        except Exception as e:
-            # Same reasoning as /api/model_papers/analyze: an unhandled exception here
-            # (confirmed to happen for real -- a transient Gemini 503 "high demand"
-            # error reproduced directly) becomes a raw, non-JSON 500 that the frontend
-            # can only show as "Something went wrong". Return a clean message instead.
-            print(f"[upload] {type(e).__name__}: {e}")
-            raise HTTPException(status_code=502, detail=f"Couldn't read these photos right now: {e}")
+            try:
+                result = extract_paper(
+                    image_paths,
+                    section_label_style=model_paper["section_label_style"] or "roman",
+                    marks_granularity=model_paper["marks_granularity"] or "per_section",
+                )
+            except Exception as e:
+                # Same reasoning as /api/model_papers/analyze: an unhandled exception
+                # here (confirmed to happen for real -- a transient Gemini 503 "high
+                # demand" error reproduced directly) becomes a raw, non-JSON 500 that the
+                # frontend can only show as "Something went wrong". Return a clean
+                # message instead.
+                print(f"[upload] {type(e).__name__}: {e}")
+                raise HTTPException(status_code=502, detail=f"Couldn't read these photos right now: {e}")
 
         rate_limit.log(conn, current_user["id"] if current_user else None, request.client.host, "upload")
 
@@ -753,7 +768,7 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
             "extraction_json, upload_dir) VALUES (?,?,?,?,'uploaded',?,?)",
             (paper_id, model_paper["school_id"], model_paper["id"],
              current_user["id"] if current_user else None,
-             json.dumps(result.raw_json), session_dir),
+             json.dumps(result.raw_json), None),
         )
         conn.commit()
     finally:
@@ -814,19 +829,25 @@ async def generate(
         paper, missing_icons = assemble_paper(
             extraction_json, tpl_cfg, class_name=class_name, subject=subject,
             assessment_title=assessment_title, marks_total=marks_total,
-            logo_abs_path=os.path.join(ROOT, model_paper["logo_path"]),
+            logo_abs_path=_resolve_logo_source(model_paper["logo_path"]),
         )
 
         out_name = f"{session_id}.docx"
-        out_path = os.path.join(GENERATED_DIR, out_name)
-        PaperBuilder(paper).build(out_path)
+        storage_path = f"generated/{out_name}"
+        buf = io.BytesIO()
+        PaperBuilder(paper).build(buf)
+        buf.seek(0)
+        storage.upload(
+            storage_path, buf.read(),
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
 
         conn.execute(
             "UPDATE papers SET status='generated', edited_json=?, class_name=?, subject=?, "
             "assessment_title=?, marks_total=?, model_paper_id=?, generated_docx_path=?, "
             "missing_icons_json=?, created_by_user_id=?, updated_at=datetime('now') WHERE id=?",
             (json.dumps(extraction_json), class_name, subject, assessment_title, marks_total,
-             model_paper["id"], out_path, json.dumps(missing_icons), current_user["id"], session_id),
+             model_paper["id"], storage_path, json.dumps(missing_icons), current_user["id"], session_id),
         )
         conn.commit()
     finally:
@@ -859,20 +880,22 @@ def download(filename: str, request: Request):
     if paper_row is None or paper_row["created_by_user_id"] != current_user["id"]:
         raise HTTPException(status_code=404, detail="File not found")
 
-    docx_path = paper_row["generated_docx_path"] or os.path.join(GENERATED_DIR, f"{paper_id}.docx")
-    if not os.path.exists(docx_path):
+    docx_path = paper_row["generated_docx_path"] or f"generated/{paper_id}.docx"
+    docx_bytes = storage.download(docx_path)
+    if docx_bytes is None:
         raise HTTPException(status_code=404, detail="File not found")
 
     if fmt == "docx":
-        return FileResponse(
-            docx_path,
+        return Response(
+            content=docx_bytes,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            filename="question_paper.docx",
+            headers={"Content-Disposition": 'attachment; filename="question_paper.docx"'},
         )
 
-    # fmt == "pdf" — convert on first request, then reuse the cached file.
-    pdf_path = os.path.join(GENERATED_DIR, f"{paper_id}.pdf")
-    if not os.path.exists(pdf_path):
+    # fmt == "pdf" — convert on first request, then reuse the cached copy in Storage.
+    pdf_storage_path = f"generated/{paper_id}.pdf"
+    pdf_bytes = storage.download(pdf_storage_path)
+    if pdf_bytes is None:
         soffice = _find_soffice()
         if soffice is None:
             raise HTTPException(
@@ -880,17 +903,30 @@ def download(filename: str, request: Request):
                 detail="PDF export isn't set up on this server yet (LibreOffice isn't installed). "
                        "Use the .docx download instead for now.",
             )
-        try:
-            subprocess.run(
-                [soffice, "--headless", "--convert-to", "pdf", "--outdir", GENERATED_DIR, docx_path],
-                check=True, timeout=60, capture_output=True,
-            )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            raise HTTPException(status_code=500, detail="PDF conversion failed. Try the .docx download instead.")
-        if not os.path.exists(pdf_path):
-            raise HTTPException(status_code=500, detail="PDF conversion failed. Try the .docx download instead.")
+        # LibreOffice needs a real file to convert, not bytes in memory -- a temp
+        # directory that's cleaned up automatically regardless of how this exits.
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_docx = os.path.join(tmp_dir, f"{paper_id}.docx")
+            with open(tmp_docx, "wb") as f:
+                f.write(docx_bytes)
+            try:
+                subprocess.run(
+                    [soffice, "--headless", "--convert-to", "pdf", "--outdir", tmp_dir, tmp_docx],
+                    check=True, timeout=60, capture_output=True,
+                )
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                raise HTTPException(status_code=500, detail="PDF conversion failed. Try the .docx download instead.")
+            tmp_pdf = os.path.join(tmp_dir, f"{paper_id}.pdf")
+            if not os.path.exists(tmp_pdf):
+                raise HTTPException(status_code=500, detail="PDF conversion failed. Try the .docx download instead.")
+            with open(tmp_pdf, "rb") as f:
+                pdf_bytes = f.read()
+        storage.upload(pdf_storage_path, pdf_bytes, content_type="application/pdf")
 
-    return FileResponse(pdf_path, media_type="application/pdf", filename="question_paper.pdf")
+    return Response(
+        content=pdf_bytes, media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="question_paper.pdf"'},
+    )
 
 
 app.mount("/icon-assets", StaticFiles(directory=os.path.join(HERE, "icons")), name="icon-assets")

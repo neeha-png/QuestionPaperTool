@@ -31,7 +31,10 @@ from extraction import ExtractionResult  # noqa: E402
 
 HERE = os.path.dirname(__file__)
 ROOT = os.path.dirname(HERE)
-REAL_LOGO = os.path.join(ROOT, "templates", "johnson_kids_school_logo.jpeg")
+# Relative to ROOT, matching the real convention production schools actually use
+# (confirmed against the live data) -- app.py's _is_local_logo_path() checks for exactly
+# this "templates/" prefix to decide a logo is a git-committed asset, not a Storage path.
+REAL_LOGO = "templates/johnson_kids_school_logo.jpeg"
 
 FAKE_EXTRACTION = {
     "class_name": "3", "subject": "English",
@@ -83,14 +86,13 @@ def _generate(client, session_id, model_paper_id):
 
 
 def _cleanup_paper_files(*paper_ids):
-    import shutil
-    from app import UPLOADS_DIR, GENERATED_DIR
+    import storage
     for pid in paper_ids:
-        shutil.rmtree(os.path.join(UPLOADS_DIR, pid), ignore_errors=True)
-        try:
-            os.remove(os.path.join(GENERATED_DIR, f"{pid}.docx"))
-        except OSError:
-            pass
+        for ext in ("docx", "pdf"):
+            try:
+                storage.delete(f"generated/{pid}.{ext}")
+            except Exception:
+                pass
 
 
 def main():
