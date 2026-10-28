@@ -48,9 +48,10 @@ def now_iso() -> str:
 
 
 def get_current_user(conn, request):
-    """Looks up the user for this request's session cookie, if any. Returns the
-    sqlite3.Row for `users`, or None -- never raises, since some routes (upload) allow
-    both guests and logged-in users. Also prunes the session row if it's expired."""
+    """Looks up the user for this request's session cookie, if any. Returns the row
+    for `users` (dict-like, see db.py), or None -- never raises, since some routes
+    (upload) allow both guests and logged-in users. Also prunes the session row if it's
+    expired."""
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         return None

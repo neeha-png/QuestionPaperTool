@@ -5,3 +5,4 @@ python-docx
 Pillow
 google-genai
 python-dotenv
+psycopg2-binary

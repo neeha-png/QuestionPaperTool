@@ -11,15 +11,18 @@ claimed by whoever logs in to generate it.
 import io
 import json
 import os
-import tempfile
+import uuid
 from unittest.mock import patch
 
-# Point at a throwaway DB file before anything imports db.py / app.py.
-_tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-_tmp_db.close()
-os.environ["QP_DB_PATH"] = _tmp_db.name
+# Point at a throwaway Postgres schema before anything imports db.py / app.py -- the
+# Postgres equivalent of the old throwaway-SQLite-file trick (QP_DB_PATH), since there's
+# no disposable file to point at on a shared hosted database anymore. The schema name is
+# built from hex only, so string-interpolating it into DDL in db.py is safe.
+_TEST_SCHEMA = f"test_{uuid.uuid4().hex[:12]}"
+os.environ["QP_DB_SCHEMA"] = _TEST_SCHEMA
 os.environ.setdefault("GEMINI_API_KEY", "test-key-not-real")
 
+import psycopg2  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 import db  # noqa: E402
@@ -185,12 +188,10 @@ if __name__ == "__main__":
     try:
         main()
     finally:
+        raw = psycopg2.connect(db._database_url())
         try:
-            os.remove(_tmp_db.name)
-        except OSError:
-            pass
-        for ext in ("-wal", "-shm"):
-            try:
-                os.remove(_tmp_db.name + ext)
-            except OSError:
-                pass
+            cur = raw.cursor()
+            cur.execute(f"DROP SCHEMA IF EXISTS {_TEST_SCHEMA} CASCADE")
+            raw.commit()
+        finally:
+            raw.close()

@@ -93,7 +93,6 @@ def _sweep_orphan_files():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
-    db.backup_db()
     _sweep_orphan_files()
     yield
 
@@ -163,7 +162,7 @@ def signup(body: SignupRequest, response: Response):
     conn = db.get_db()
     try:
         existing = conn.execute(
-            "SELECT id FROM users WHERE email = ?", (body.email,)
+            "SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (body.email,)
         ).fetchone()
         if existing:
             raise HTTPException(status_code=409, detail="An account with that email already exists.")
@@ -180,7 +179,7 @@ def signup(body: SignupRequest, response: Response):
             # kids school" into "Other" instead of picking it) -- join that one instead of
             # creating a duplicate with a different slug.
             existing_school = conn.execute(
-                "SELECT id FROM schools WHERE school_name = ? COLLATE NOCASE", (school_name,)
+                "SELECT id FROM schools WHERE LOWER(school_name) = LOWER(?)", (school_name,)
             ).fetchone()
             if existing_school:
                 school_id = existing_school["id"]
@@ -230,7 +229,7 @@ def signup(body: SignupRequest, response: Response):
 def login(body: LoginRequest, response: Response):
     conn = db.get_db()
     try:
-        user_row = conn.execute("SELECT * FROM users WHERE email = ?", (body.email,)).fetchone()
+        user_row = conn.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (body.email,)).fetchone()
         if user_row is None or not user_row["password_hash"] or not auth.verify_password(
             body.password, user_row["password_hash"]
         ):
