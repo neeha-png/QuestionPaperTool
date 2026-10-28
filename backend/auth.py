@@ -3,10 +3,9 @@ Password hashing + session helpers for real auth (Phase 1b).
 
 Session cookies, not JWT -- simpler to reason about and trivially revocable (delete the
 row = instant logout) for a single-process/SQLite deployment. Passwords hashed with
-stdlib hashlib.scrypt (no new dependency). No `Secure` cookie flag yet, since this
-serves over plain http://localhost -- flip it on in app.py's Set-Cookie call the moment
-this is ever hosted over HTTPS; serving a login cookie over plain HTTP to the public
-internet is a real credential-theft risk, not a style choice.
+stdlib hashlib.scrypt (no new dependency). The cookie's `Secure` flag is set in app.py's
+_set_session_cookie(), on only when QP_ENV=production (set on the real host) -- local dev
+still runs over plain http://localhost, which a `Secure` cookie can't survive.
 """
 
 import hashlib

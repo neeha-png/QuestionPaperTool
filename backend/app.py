@@ -101,12 +101,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Question Paper Tool", lifespan=lifespan)
 
 
+IS_PRODUCTION = os.environ.get("QP_ENV") == "production"
+
+
 def _set_session_cookie(response: Response, token: str):
-    # NOTE: no `secure=True` yet — this serves over plain http://localhost. Flip it on
-    # (secure=True) the moment this is ever hosted over HTTPS; shipping a login cookie
-    # over plain HTTP to the public internet is a real credential-theft risk.
+    # `secure=True` only in production (QP_ENV=production, set on the real host) -- local
+    # dev still runs over plain http://localhost, and a browser silently refuses to store
+    # a `Secure` cookie over a non-HTTPS connection, which would break login locally if
+    # this were always on. Shipping a login cookie over plain HTTP to the public internet
+    # is a real credential-theft risk, so it must be on wherever this is actually hosted.
     response.set_cookie(
-        auth.SESSION_COOKIE, token, httponly=True, samesite="lax",
+        auth.SESSION_COOKIE, token, httponly=True, samesite="lax", secure=IS_PRODUCTION,
         max_age=auth.SESSION_DAYS * 24 * 3600,
     )
 
