@@ -129,6 +129,21 @@ app = FastAPI(title="Question Paper Tool", lifespan=lifespan)
 IS_PRODUCTION = os.environ.get("QP_ENV") == "production"
 
 
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    """A handful of cheap, safe response headers nothing here was setting before --
+    found during a security audit. Doesn't include a Content-Security-Policy: getting
+    one right for the actual resources this app loads (Google Fonts, inline scripts
+    throughout) needs more careful tuning than a quick pass justifies; a wrong CSP
+    breaks the app rather than just being a missed hardening opportunity."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    if IS_PRODUCTION:
+        response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+    return response
+
+
 def _set_session_cookie(response: Response, token: str):
     # `secure=True` only in production (QP_ENV=production, set on the real host) -- local
     # dev still runs over plain http://localhost, and a browser silently refuses to store
