@@ -102,37 +102,37 @@
     <div id="mp-confidence-note" style="display:none;"></div>
 
     <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px;">
-      <div><label>Name</label><input type="text" id="mp_name" placeholder="e.g. CBSE Board Exam"></div>
-      <div><label>Assessment title</label><input type="text" id="mp_title" placeholder="e.g. Board Model 2026-27"></div>
-      <div><label>Marks total</label><input type="number" id="mp_marks" value="50"></div>
-      <div><label>Numbering style (for content)</label>
+      <div><label for="mp_name">Name</label><input type="text" id="mp_name" placeholder="e.g. CBSE Board Exam"></div>
+      <div><label for="mp_title">Assessment title</label><input type="text" id="mp_title" placeholder="e.g. Board Model 2026-27"></div>
+      <div><label for="mp_marks">Marks total</label><input type="number" id="mp_marks" value="50"></div>
+      <div><label for="mp_numbering">Numbering style (for content)</label>
         <select id="mp_numbering">
           <option value="roman">Roman (I, II, III…)</option>
           <option value="arabic">Arabic (1, 2, 3…)</option>
           <option value="none">None</option>
         </select>
       </div>
-      <div><label>Section labels</label>
+      <div><label for="mp_section_label_style">Section labels</label>
         <select id="mp_section_label_style">
           <option value="roman">Roman (I, II, III…)</option>
           <option value="letter">Letter (A, B, C…)</option>
           <option value="arabic">Arabic (1, 2, 3…)</option>
         </select>
       </div>
-      <div><label>Logo position</label>
+      <div><label for="mp_logo_position">Logo position</label>
         <select id="mp_logo_position">
           <option value="left">Left</option>
           <option value="center">Center</option>
           <option value="right">Right</option>
         </select>
       </div>
-      <div><label>Question numbering</label>
+      <div><label for="mp_numbering_scope">Question numbering</label>
         <select id="mp_numbering_scope">
           <option value="per_section">Restarts at 1 each section</option>
           <option value="continuous">Continuous across the paper</option>
         </select>
       </div>
-      <div style="grid-column:1 / -1;"><label>Marks shown</label>
+      <div style="grid-column:1 / -1;"><label for="mp_marks_granularity">Marks shown</label>
         <select id="mp_marks_granularity">
           <option value="per_section">Once per section</option>
           <option value="per_question">Per individual question</option>

@@ -27,24 +27,24 @@
 
   <form id="signup-form" class="card">
     <div>
-      <label>School</label>
+      <label for="school">School</label>
       <select id="school"><option value="">Loading schools…</option></select>
     </div>
     <div id="field-other" style="display:none;">
-      <label>School name</label>
+      <label for="school_name">School name</label>
       <input type="text" id="school_name" placeholder="e.g. Johnson Kids School">
     </div>
 
     <div>
-      <label>Your name</label>
+      <label for="display_name">Your name</label>
       <input type="text" id="display_name" autocomplete="name">
     </div>
     <div>
-      <label>Email</label>
+      <label for="email">Email</label>
       <input type="email" id="email" required autocomplete="email">
     </div>
     <div>
-      <label>Password</label>
+      <label for="password">Password</label>
       <input type="password" id="password" required autocomplete="new-password" minlength="8">
       <p style="margin:4px 0 0; font-size:12px; color:var(--text-muted);">At least 8 characters.</p>
     </div>

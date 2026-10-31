@@ -276,19 +276,19 @@ function wirePictureFillBlank(bodyEl, items, rerender) {
 function renderDiagram(items) {
   const shape = items.shape || "radial";
   const shapeSelect = `
-    <div><label>Shape</label>
+    <div><label>Shape
       <select data-field="shape">
         <option value="radial" ${shape === "radial" ? "selected" : ""}>Radial word-web (exactly 4 branches)</option>
         <option value="tree" ${shape === "tree" ? "selected" : ""}>Tree (categories + leaves)</option>
         <option value="irregular" ${shape === "irregular" ? "selected" : ""}>Irregular (needs a cropped photo instead)</option>
       </select>
-    </div>`;
+    </label></div>`;
 
   if (shape === "radial") {
     const branches = items.branches || ["", "", "", ""];
     while (branches.length < 4) branches.push("");
     return shapeSelect + `
-      <div><label>Center</label><input type="text" value="${escapeAttr(items.center_or_root || "")}" data-field="center_or_root"></div>
+      <div><label>Center <input type="text" value="${escapeAttr(items.center_or_root || "")}" data-field="center_or_root"></label></div>
       <div class="editor-list" data-list>
         ${branches.slice(0, 4).map((b, i) => `
           <div class="editor-row" data-row="${i}">
@@ -309,7 +309,7 @@ function renderDiagram(items) {
         <button type="button" class="x-btn" data-action="remove">✕</button>
       </div>`).join("");
     return shapeSelect + `
-      <div><label>Root</label><input type="text" value="${escapeAttr(items.root || "")}" data-field="root"></div>
+      <div><label>Root <input type="text" value="${escapeAttr(items.root || "")}" data-field="root"></label></div>
       <div class="editor-list" data-list>${rows}</div>
       <button type="button" class="addlink" data-action="add-row">+ Add category</button>`;
   }
