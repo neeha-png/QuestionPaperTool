@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 import httpx
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
 MODEL = "gemini-2.5-flash"
@@ -32,15 +33,18 @@ MODEL = "gemini-2.5-flash"
 # for a while, which gives more opportunity for a one-off network blip (a dropped
 # Wi-Fi packet, a local firewall/antivirus hiccup) to abort the connection mid-response
 # -- confirmed happening for real (WinError 10053 / httpx.ReadError) on a 4-photo, 43-
-# question paper. Retry transient transport errors a couple of times before giving up;
-# a real API error (bad key, quota, malformed request) isn't a TransportError and still
-# surfaces immediately.
+# question paper. Also retry genai_errors.ServerError (any 5xx Gemini's own API returns,
+# e.g. 503 "This model is currently experiencing high demand" -- confirmed happening for
+# real on the live deployed site) -- Google's own message calls this "usually temporary",
+# which is exactly what a retry is for. A real API error (bad key, quota, malformed
+# request) is a ClientError (4xx), a different exception entirely, and still surfaces
+# immediately.
 def _generate_with_retry(client, **kwargs):
     attempts = 3
     for attempt in range(1, attempts + 1):
         try:
             return client.models.generate_content(**kwargs)
-        except httpx.TransportError:
+        except (httpx.TransportError, genai_errors.ServerError):
             if attempt == attempts:
                 raise
             time.sleep(1.5 * attempt)
