@@ -241,7 +241,7 @@
 
 </div>
 
-<script src="/shared/api.js?v=7"></script>
+<script src="/shared/api.js?v=8"></script>
 <script src="/shared/mascot.js?v=8"></script>
 <script src="/shared/review_editor.js?v=9"></script>
 <script src="/shared/preview.js?v=9"></script>
@@ -265,8 +265,8 @@ async function loadTemplates() {
   }
   sel.innerHTML = `<option value="" disabled selected>Select a template…</option>` +
     [...bySchool.entries()].map(([schoolName, tpls]) => `
-      <optgroup label="${schoolName}">
-        ${tpls.map(t => `<option value="${t.id}">${t.model_paper_name}</option>`).join("")}
+      <optgroup label="${escapeAttr(schoolName)}">
+        ${tpls.map(t => `<option value="${t.id}">${escapeAttr(t.model_paper_name)}</option>`).join("")}
       </optgroup>`).join("");
 }
 const templatesReady = loadTemplates();
@@ -628,7 +628,7 @@ document.getElementById("btn-switch-signup").addEventListener("click", async () 
     const { ok, data } = await apiGet("/api/schools");
     const schools = ok ? data : [];
     document.getElementById("su_school").innerHTML =
-      schools.map(s => `<option value="${s.id}">${s.school_name}</option>`).join("") +
+      schools.map(s => `<option value="${s.id}">${escapeHtml(s.school_name)}</option>`).join("") +
       `<option value="other">Other — not listed</option>`;
   }
 });

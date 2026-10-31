@@ -1,6 +1,14 @@
 // Small fetch helpers shared across pages. No build step/framework — plain script,
 // loaded via <script src="/shared/api.js"> before each page's own inline script.
 
+// Escapes text safely for both HTML content and a quoted attribute value -- shared here
+// (rather than only in review_editor.js's escapeAttr/account.html's local escapeHtml)
+// since this is loaded on every page, including ones like signup.html that render
+// other users' data (school names) without loading the heavier review editor.
+function escapeHtml(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
 async function apiGet(path) {
   const res = await fetch(path, { credentials: "include" });
   return { ok: res.ok, status: res.status, data: await safeJson(res) };
@@ -51,7 +59,7 @@ function renderNavUser(user, { onLoginPage } = {}) {
     // No "My Papers" link here — every page that reaches this already has one in its
     // own static topnav-links (index.html, papers.html); login/signup redirect away
     // before a logged-in user would even see this area.
-    const initials = (user.display_name || user.email || "?").trim().slice(0, 2).toUpperCase();
+    const initials = escapeHtml((user.display_name || user.email || "?").trim().slice(0, 2).toUpperCase());
     el.innerHTML = `
       <div class="avatar">${initials}</div>
       <a href="#" id="nav-logout" style="font-weight:600;">Sign out</a>

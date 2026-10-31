@@ -147,7 +147,7 @@
   </div>
 </div>
 
-<script src="/shared/api.js?v=7"></script>
+<script src="/shared/api.js?v=8"></script>
 <script src="/shared/mascot.js?v=8"></script>
 <script>
 let me = null;
@@ -165,7 +165,7 @@ async function load() {
 
   document.getElementById("account-card").innerHTML = `
     <div style="display:flex; align-items:center; gap:14px;">
-      <div class="avatar" style="width:48px; height:48px; font-size:16px;">${(me.display_name || me.email).slice(0,2).toUpperCase()}</div>
+      <div class="avatar" style="width:48px; height:48px; font-size:16px;">${escapeHtml((me.display_name || me.email).slice(0,2).toUpperCase())}</div>
       <div>
         <div style="font-weight:700; font-size:16px;">${escapeHtml(me.display_name || me.email)}</div>
         <div style="font-size:13px; color:var(--text-muted);">${escapeHtml(me.email)} &middot; ${me.role === "admin" ? "Admin" : "Teacher"}</div>
@@ -264,10 +264,6 @@ function startEditModelPaper(id) {
   document.getElementById("mp-upload-step").style.display = "none";
   document.getElementById("mp-review-step").style.display = "flex";
   document.getElementById("mp-review-step").scrollIntoView({ behavior: "smooth" });
-}
-
-function escapeHtml(s) {
-  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
 }
 
 // --- Step 1: upload + analyze ---

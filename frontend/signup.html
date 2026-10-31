@@ -57,7 +57,7 @@
   </p>
 </div>
 
-<script src="/shared/api.js?v=7"></script>
+<script src="/shared/api.js?v=8"></script>
 <script src="/shared/mascot.js?v=8"></script>
 <script>
 (async () => {
@@ -73,7 +73,7 @@ async function loadSchools() {
   const { ok, data } = await apiGet("/api/schools");
   const schools = ok ? data : [];
   schoolSelect.innerHTML =
-    schools.map(s => `<option value="${s.id}">${s.school_name}</option>`).join("") +
+    schools.map(s => `<option value="${s.id}">${escapeHtml(s.school_name)}</option>`).join("") +
     `<option value="other">Other — not listed</option>`;
   toggleOtherField();
 }
