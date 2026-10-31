@@ -47,6 +47,9 @@ function wireIconUpload(thumb, fileInput, getTerm) {
     if (!getTerm().trim()) { alert("Type a term for this picture first."); return; }
     fileInput.click();
   });
+  thumb.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); thumb.click(); }
+  });
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files[0];
     fileInput.value = "";
@@ -206,7 +209,7 @@ function wireMcq(bodyEl, items, rerender) {
 function renderNamedPicture(items) {
   const rows = (items || []).map((term, i) => `
     <div class="editor-row" data-row="${i}">
-      <div class="icon-thumb missing" data-thumb title="Click to upload or replace this icon">…</div>
+      <div class="icon-thumb missing" data-thumb role="button" tabindex="0" title="Click to upload or replace this icon">…</div>
       <input type="file" accept="image/*" data-icon-file hidden>
       <input type="text" value="${escapeAttr(term)}" data-field="term" placeholder="e.g. igloo">
       <button type="button" class="x-btn" data-action="remove">✕</button>
@@ -237,7 +240,7 @@ function wireNamedPicture(bodyEl, items, rerender) {
 function renderPictureFillBlank(items) {
   const rows = (items || []).map((it, i) => `
     <div class="editor-row" data-row="${i}" style="align-items:flex-start;">
-      <div class="icon-thumb missing" data-thumb title="Click to upload or replace this icon">…</div>
+      <div class="icon-thumb missing" data-thumb role="button" tabindex="0" title="Click to upload or replace this icon">…</div>
       <input type="file" accept="image/*" data-icon-file hidden>
       <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
         <input type="text" value="${escapeAttr(it.term || "")}" data-field="term" placeholder="picture term, e.g. bell">
