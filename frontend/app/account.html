@@ -188,7 +188,7 @@ async function loadSchoolCard() {
   const logoRes = await apiGet(`/api/schools/${me.school_id}/logo`);
   if (logoRes.ok) {
     preview.className = "logo-preview";
-    preview.innerHTML = `<img src="/api/schools/${me.school_id}/logo?t=${Date.now()}" alt="">`;
+    preview.innerHTML = `<img src="/api/schools/${me.school_id}/logo?t=${Date.now()}" alt="${escapeHtml(school ? school.school_name : "Your school")}'s logo">`;
     hint.textContent = "Used on every paper generated for your school.";
     uploadBtn.textContent = "Change logo";
   } else {

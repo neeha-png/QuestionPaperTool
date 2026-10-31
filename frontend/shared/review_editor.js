@@ -16,15 +16,15 @@ async function lookupIconPreview(term) {
   return result;
 }
 
-function iconThumbHtml(found, previewUrl) {
-  if (found) return `<img src="${previewUrl}" alt="">`;
+function iconThumbHtml(found, previewUrl, term) {
+  if (found) return `<img src="${previewUrl}" alt="${escapeAttr(term)}">`;
   return `+<br>ADD`;
 }
 
 async function refreshIconThumb(thumbEl, term) {
   const { found, preview_url } = await lookupIconPreview(term);
   thumbEl.classList.toggle("missing", !found);
-  thumbEl.innerHTML = iconThumbHtml(found, preview_url);
+  thumbEl.innerHTML = iconThumbHtml(found, preview_url, term);
 }
 
 // Uploads a picture for `term` straight from the review editor, so a missing icon never

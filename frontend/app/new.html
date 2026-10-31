@@ -243,8 +243,8 @@
 
 <script src="/shared/api.js?v=8"></script>
 <script src="/shared/mascot.js?v=8"></script>
-<script src="/shared/review_editor.js?v=9"></script>
-<script src="/shared/preview.js?v=9"></script>
+<script src="/shared/review_editor.js?v=10"></script>
+<script src="/shared/preview.js?v=10"></script>
 <script>
 let sessionId = null;
 let extraction = null;
@@ -497,7 +497,7 @@ async function loadLogoCard(schoolId) {
   const { ok } = await apiGet(`/api/schools/${schoolId}/logo`);
   if (ok) {
     preview.className = "logo-preview";
-    preview.innerHTML = `<img src="/api/schools/${schoolId}/logo?t=${Date.now()}" alt="">`;
+    preview.innerHTML = `<img src="/api/schools/${schoolId}/logo?t=${Date.now()}" alt="${escapeHtml(currentTemplate().school_name || "Your school")}'s logo">`;
     hint.textContent = "This logo is already on file for this school and will be used automatically.";
     uploadBtn.textContent = "Change logo";
   } else {

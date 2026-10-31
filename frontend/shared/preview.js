@@ -10,7 +10,7 @@
 // lines) — Preview's whole job is to match the real .docx, not invent its own design.
 function previewHeaderHtml(header) {
   const logoHtml = header.logo_url
-    ? `<img src="${header.logo_url}" alt="" style="height:52px; max-width:100px; object-fit:contain;">`
+    ? `<img src="${header.logo_url}" alt="${escapePreview(header.school_name || "Your school")}'s logo" style="height:52px; max-width:100px; object-fit:contain;">`
     : `<div style="height:52px; width:66px; border:1.5px dashed var(--border); border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center; font-size:9px; color:var(--text-muted); text-align:center; flex-shrink:0;">NO<br>LOGO</div>`;
   const titleHtml = `
     <div style="flex:1; text-align:center;">
@@ -282,6 +282,6 @@ function renderPreviewDoc(container, extraction, header) {
     if (!term) return;
     const { found, preview_url } = await lookupIconPreview(term);
     thumb.classList.toggle("missing", !found);
-    thumb.innerHTML = found ? `<img src="${preview_url}" alt="">` : "NO<br>ICON";
+    thumb.innerHTML = found ? `<img src="${preview_url}" alt="${escapePreview(term)}">` : "NO<br>ICON";
   });
 }
