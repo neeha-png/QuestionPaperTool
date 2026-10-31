@@ -50,6 +50,54 @@ load_dotenv(os.path.join(HERE, ".env"))
 MAX_PHOTOS = 10  # per upload/analyze call -- a bigger batch costs more in one Gemini
                   # call and a real paper is never longer than this in practice
 
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15MB/file -- generous for a real phone photo
+                                       # (typically 2-8MB), well under anything a real
+                                       # paper or logo needs. Nothing in the stack (FastAPI,
+                                       # Starlette, Uvicorn) caps request/file size by
+                                       # default, and /api/upload doesn't even require
+                                       # login -- an unbounded upload is a real resource-
+                                       # exhaustion vector, not a hypothetical one.
+
+
+async def _capped_read(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    """Reads an UploadFile in chunks, aborting as soon as it's clear the file is over
+    the limit -- rather than reading the whole thing into memory first and checking
+    len() after, which defeats the point of a memory-exhaustion guard."""
+    chunks = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail=f"That file is too large — please keep each file under {max_bytes // (1024 * 1024)}MB.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _save_capped(src_file, dest_path: str, max_bytes: int = MAX_UPLOAD_BYTES):
+    """Like shutil.copyfileobj, but aborts (and cleans up the partial file) if the
+    source exceeds max_bytes instead of writing an unbounded amount to disk."""
+    total = 0
+    with open(dest_path, "wb") as out:
+        while True:
+            chunk = src_file.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                out.close()
+                os.remove(dest_path)
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"That file is too large — please keep each file under {max_bytes // (1024 * 1024)}MB.",
+                )
+            out.write(chunk)
+
 
 def _find_soffice():
     """Locates a LibreOffice headless binary for PDF conversion. Returns None if it
@@ -288,7 +336,9 @@ async def upload_icon(request: Request, term: str = Form(...), file: UploadFile 
         raise HTTPException(status_code=401, detail="Sign in to add an icon.")
 
     try:
-        image = Image.open(file.file).convert("RGBA")
+        image = Image.open(io.BytesIO(await _capped_read(file))).convert("RGBA")
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(status_code=400, detail="That doesn't look like a valid image.")
 
@@ -510,7 +560,7 @@ async def upload_school_logo(school_id: int, request: Request, file: UploadFile 
         fname = f"{school_id}_{uuid.uuid4().hex[:8]}{ext}"
         storage_path = f"logos/{fname}"
         content_type = "image/png" if ext == ".png" else "image/jpeg"
-        storage.upload(storage_path, await file.read(), content_type=content_type)
+        storage.upload(storage_path, await _capped_read(file), content_type=content_type)
 
         conn.execute("UPDATE schools SET logo_path = ? WHERE id = ?", (storage_path, school_id))
         conn.commit()
@@ -556,7 +606,7 @@ async def analyze_model_paper(request: Request, files: list[UploadFile] = File(.
         content_type = f.content_type or ""
         if content_type != "application/pdf" and not content_type.startswith("image/"):
             raise HTTPException(status_code=400, detail=f"Unsupported file type: {f.filename}. Upload photos or a PDF.")
-        file_data.append((await f.read(), content_type if content_type == "application/pdf" else "image/jpeg"))
+        file_data.append((await _capped_read(f), content_type if content_type == "application/pdf" else "image/jpeg"))
 
     try:
         result = extract_pattern(file_data)
@@ -742,8 +792,7 @@ async def upload(request: Request, template_name: str = Form(...), files: list[U
             image_paths = []
             for f in files:
                 dest = os.path.join(session_dir, f.filename)
-                with open(dest, "wb") as out:
-                    shutil.copyfileobj(f.file, out)
+                _save_capped(f.file, dest)
                 image_paths.append(dest)
 
             try:
