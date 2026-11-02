@@ -151,6 +151,53 @@ function wireMatch(bodyEl, items, rerender) {
   if (addBtn) addBtn.addEventListener("click", () => { items.left.push(""); items.right.push(""); rerender(); });
 }
 
+// --- picture_match: {left: [word, ...], terms: [icon-term, ...]} -- a match-the-following
+// where side B is a picture instead of text; combines renderMatch's paired-row layout with
+// named_picture's live icon preview + upload-on-click per row ---
+
+function renderPictureMatch(items) {
+  const left = items.left || [];
+  const terms = items.terms || [];
+  const n = Math.max(left.length, terms.length);
+  const rows = Array.from({ length: n }, (_, i) => `
+    <div class="editor-row" data-row="${i}">
+      <input type="text" value="${escapeAttr(left[i] || "")}" data-field="left" placeholder="word, e.g. sad">
+      <div class="divider-line"></div>
+      <div class="icon-thumb missing" data-thumb role="button" tabindex="0" title="Click to upload or replace this icon">…</div>
+      <input type="file" accept="image/*" data-icon-file hidden>
+      <input type="text" value="${escapeAttr(terms[i] || "")}" data-field="term" placeholder="picture term">
+      <button type="button" class="x-btn" data-action="remove">✕</button>
+    </div>`).join("");
+  return `<div class="editor-list" data-list>${rows}</div>
+    <button type="button" class="addlink" data-action="add-row">+ Add pair</button>`;
+}
+
+function wirePictureMatch(bodyEl, items, rerender) {
+  if (!items.left) items.left = [];
+  if (!items.terms) items.terms = [];
+  bodyEl.querySelectorAll("[data-row]").forEach(row => {
+    const i = +row.dataset.row;
+    const leftInput = row.querySelector('[data-field="left"]');
+    const termInput = row.querySelector('[data-field="term"]');
+    const thumb = row.querySelector("[data-thumb]");
+    refreshIconThumb(thumb, termInput.value);
+    leftInput.addEventListener("input", (e) => { items.left[i] = e.target.value; });
+    termInput.addEventListener("input", (e) => { items.terms[i] = e.target.value; });
+    termInput.addEventListener("change", () => refreshIconThumb(thumb, termInput.value));
+    wireIconUpload(thumb, row.querySelector("[data-icon-file]"), () => termInput.value);
+  });
+  bodyEl.querySelectorAll('[data-action="remove"]').forEach(btn => {
+    btn.addEventListener("click", () => {
+      const i = +btn.closest("[data-row]").dataset.row;
+      items.left.splice(i, 1);
+      items.terms.splice(i, 1);
+      rerender();
+    });
+  });
+  const addBtn = bodyEl.querySelector('[data-action="add-row"]');
+  if (addBtn) addBtn.addEventListener("click", () => { items.left.push(""); items.terms.push(""); rerender(); });
+}
+
 // --- mcq: [{question, options: [...]}] ---
 
 function renderMcq(items) {
@@ -378,6 +425,7 @@ const KIND_EDITORS = {
   true_false: { render: renderPlainList, wire: wirePlainList },
   two_col: { render: renderPlainList, wire: wirePlainList },
   match: { render: renderMatch, wire: wireMatch },
+  picture_match: { render: renderPictureMatch, wire: wirePictureMatch },
   mcq: { render: renderMcq, wire: wireMcq },
   named_picture: { render: renderNamedPicture, wire: wireNamedPicture },
   picture_fill_blank: { render: renderPictureFillBlank, wire: wirePictureFillBlank },
@@ -390,6 +438,7 @@ function escapeAttr(s) {
 
 function ensureItemsShape(kind, items) {
   if (kind === "match") return items && typeof items === "object" ? items : { left: [], right: [] };
+  if (kind === "picture_match") return items && typeof items === "object" ? items : { left: [], terms: [] };
   if (kind === "diagram") return items && typeof items === "object" ? items : { shape: "radial", center_or_root: "", branches: ["", "", "", ""] };
   if (["plain", "plain_with_lines", "true_false", "two_col", "named_picture"].includes(kind)) return Array.isArray(items) ? items : [];
   if (["mcq", "picture_fill_blank"].includes(kind)) return Array.isArray(items) ? items : [];

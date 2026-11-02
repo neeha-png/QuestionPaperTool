@@ -102,7 +102,7 @@ class PaperMeta:
 
 @dataclass
 class Question:
-    kind: str                       # "plain" | "two_col" | "match" | "mcq" | "picture_blank" | "named_picture" | "picture_fill_blank" | "diagram" | "heading_only"
+    kind: str                       # "plain" | "two_col" | "match" | "picture_match" | "mcq" | "picture_blank" | "named_picture" | "picture_fill_blank" | "diagram" | "heading_only"
     items: list = field(default_factory=list)   # meaning depends on `kind`, see build_section
     picture_path: Optional[str] = None           # for kind="diagram"
     item_marks: Optional[list] = None            # parallel to `items`: per-item marks text
@@ -341,6 +341,38 @@ class PaperBuilder:
             row.cells[1].width = Cm(1.5)
         self.doc.add_paragraph()
 
+    def _picture_match_table(self, pairs_a, pairs_b, header_a="A", header_b="B"):
+        # Same structure as _match_table (word | blank bracket | right-hand column), but
+        # column C holds an icon instead of text -- pairs_b is [(term, icon_path), ...],
+        # icon_path is None when that term has no icon in the library yet, shown as an
+        # inline placeholder rather than breaking the row out of the table (see
+        # assemble.py's picture_match branch for why it has to stay in the row).
+        rows = max(len(pairs_a), len(pairs_b)) + 1
+        table = self.doc.add_table(rows=rows, cols=3)
+        remove_table_borders(table)
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.cell(0, 0).text = header_a
+        table.cell(0, 2).text = header_b
+        for c in (table.cell(0, 0), table.cell(0, 2)):
+            for run in c.paragraphs[0].runs:
+                run.bold = True
+        for i, a in enumerate(pairs_a, start=1):
+            table.cell(i, 0).text = a
+            cell = table.cell(i, 1)
+            cell.text = "(    )"
+            cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for i, (term, icon_path) in enumerate(pairs_b, start=1):
+            cell = table.cell(i, 2)
+            if icon_path:
+                cell.paragraphs[0].add_run().add_picture(icon_path, height=Cm(1.2))
+            else:
+                r = cell.paragraphs[0].add_run(f"[ {term} — no icon yet ]")
+                r.italic = True
+        table.columns[1].width = Cm(1.5)
+        for row in table.rows:
+            row.cells[1].width = Cm(1.5)
+        self.doc.add_paragraph()
+
     def _mcq_block(self, items, numbers, item_marks=None):
         # items: list of (question_text, [options]); numbers: the question number to
         # print for each item, same length as items (lets the caller control per-section
@@ -484,6 +516,9 @@ class PaperBuilder:
                 elif q.kind == "match":
                     pairs_a, pairs_b = q.items
                     self._match_table(pairs_a, pairs_b)
+                elif q.kind == "picture_match":
+                    pairs_a, pairs_b = q.items
+                    self._picture_match_table(pairs_a, pairs_b)
                 elif q.kind == "mcq":
                     numbers = list(range(counter, counter + len(q.items)))
                     self._mcq_block(q.items, numbers, item_marks=item_marks)

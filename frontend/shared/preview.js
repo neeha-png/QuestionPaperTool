@@ -149,6 +149,28 @@ function previewBodyHtml(section, counterRef) {
     </table>`;
   }
 
+  if (kind === "picture_match") {
+    // Same 3-column table as "match" above, but column C holds an icon thumb instead of
+    // text -- filled in asynchronously by the same data-preview-thumb/data-term mechanism
+    // named_picture/picture_fill_blank already use, so Preview and Review never disagree.
+    const left = (items && items.left) || [];
+    const terms = (items && items.terms) || [];
+    const n = Math.max(left.length, terms.length);
+    if (!n) return "";
+    const rows = Array.from({ length: n }, (_, i) => `
+      <tr>
+        <td style="padding:4px 10px 4px 0;">${escapePreview(left[i] || "")}</td>
+        <td style="padding:4px 10px; text-align:center; width:1.5cm;">(&nbsp;&nbsp;&nbsp;&nbsp;)</td>
+        <td data-term="${escapePreview(terms[i] || "")}" style="padding:4px 0 4px 10px;">
+          <div class="icon-thumb missing" data-preview-thumb style="width:32px; height:32px;">…</div>
+        </td>
+      </tr>`).join("");
+    return `<table style="width:100%; font-size:13px; border-collapse:collapse;">
+      <tr><td style="font-weight:700;">A</td><td></td><td style="font-weight:700; padding-left:10px;">B</td></tr>
+      ${rows}
+    </table>`;
+  }
+
   if (kind === "mcq") {
     const blocks = (items || []).map((it, i) => {
       const n = counterRef.value++;

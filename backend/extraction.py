@@ -180,6 +180,14 @@ Rules, learned from real papers:
     (e.g. countable/uncountable nouns, antonyms) — give items as a flat list in reading
     order; the renderer handles the two-column layout
   - "match": a match-the-following exercise — give as {"left": [...], "right": [...]}
+  - "picture_match": a match-the-following exercise where side B is pictures instead of
+    words (e.g. "match the emotion to the picture") — give as {"left": [...], "terms":
+    [...]}, one plain-English icon search term per left-hand word, same search-term
+    convention as "named_picture" below. Give "terms" in the same order as "left",
+    regardless of which side the picture actually appears on in the source photo — the
+    renderer always lays out words on the left and pictures on the right, matching the
+    plain "match" kind's A/B columns, so don't try to preserve the source's own
+    left-right layout.
   - "mcq": multiple choice — give as a list of {"question": str, "options": [str, ...]}.
     Strip whatever option labels the source already has, printed or handwritten -- "A)",
     "a.", "(a)", "Option I", "Option 1", "i)", anything -- give the bare option text only;
@@ -197,7 +205,17 @@ Rules, learned from real papers:
     a small icon the student labels — give a list of plain-English search terms (e.g.
     "igloo", "chili pepper"), one per item, NOT attempted transcriptions of a drawing.
     Give ONLY the bare term — no leading numbering like "1." or "(1)", the renderer adds
-    numbering itself.
+    numbering itself. Also use this kind when the same pattern is asked one picture at a
+    time (e.g. "What is this?" / "What is that?" repeated before each small drawing) —
+    that per-item phrasing is just generic framing, not real content, so drop it and give
+    the bare search term, same as the plain-list style above. If a picture is genuinely
+    unclear (not a confidently-recognizable object, not just "hard"), still give your
+    best-guess term, but set "needs_review": true with a review_note explaining the
+    uncertainty — never fall back to describing the picture in prose inside the question
+    text itself. The renderer has no way to show a text description as an actual picture,
+    so a flagged best-guess term (which at worst shows the teacher a clear "no icon yet,
+    upload one" placeholder) is always better than an unflagged, silently-wrong
+    description baked into the question.
   - "picture_fill_blank": a sentence with a hand-drawn picture sitting in the middle of
     it (e.g. "The ___ is on the shelf.", where a drawing of a bell replaces the blank),
     shown once as the example and again right below as a blank for the student to fill

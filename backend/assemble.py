@@ -109,6 +109,21 @@ def assemble_paper(extraction_json: dict, template_cfg: dict, class_name: str, s
         elif kind == "match":
             questions.append(Question(kind="match", items=(items["left"], items["right"])))
 
+        elif kind == "picture_match":
+            # Table-based, unlike named_picture's independent items -- a missing icon
+            # can't be pulled out into its own picture_blank box without breaking the
+            # row alignment the student needs to actually do the matching exercise, so a
+            # missing term stays as None in the parallel list and the renderer shows an
+            # inline "no icon yet" placeholder in that one cell instead.
+            right_paths = []
+            for raw_term in items["terms"]:
+                term = _clean_term(raw_term)
+                path = lookup_icon(term)
+                if path is None:
+                    missing_icons.append((s["roman"], term))
+                right_paths.append((term, path))
+            questions.append(Question(kind="picture_match", items=(items["left"], right_paths)))
+
         elif kind == "mcq":
             mcq_items = [(it["question"], it["options"]) for it in items]
             questions.append(Question(kind="mcq", items=mcq_items, item_marks=s.get("item_marks")))

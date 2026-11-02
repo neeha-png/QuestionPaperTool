@@ -40,6 +40,10 @@ fake_extraction = {
         {"roman": "VII", "title": "State whether true or false:", "marks": "2x1=2M",
          "needs_review": False, "review_note": None, "kind": "true_false",
          "items": ["The sun rises in the west.", "Water boils at 100 degrees Celsius."]},
+        {"roman": "VIII", "title": "Match the correct emotions:", "marks": "2M",
+         "needs_review": False, "review_note": None, "kind": "picture_match",
+         "items": {"left": ["sad", "a never-sourced emotion"],
+                    "terms": ["sad", "a never-sourced emotion"]}},
     ],
 }
 
@@ -50,7 +54,10 @@ paper, missing_icons = assemble_paper(
 )
 
 print("Missing icons:", missing_icons)
-assert missing_icons == [("V", "a very specific never-sourced doohickey")]
+assert missing_icons == [
+    ("V", "a very specific never-sourced doohickey"),
+    ("VIII", "a never-sourced emotion"),
+]
 
 out_path = os.path.join(HERE, "_test_assemble_output.docx")
 PaperBuilder(paper).build(out_path)
@@ -65,4 +72,14 @@ assert not any("well-being" in c.text for t in d.tables for row in t.rows for c 
     "passage must render as a paragraph, not get pulled into a table"
 assert any(t == "The sun rises in the west.\t(    )" for t in texts), \
     "true_false item missing its trailing answer bracket"
+assert any(c.text == "sad" for t in d.tables for row in t.rows for c in row.cells), \
+    "picture_match left-hand word missing"
+assert any("never-sourced emotion" in c.text and "no icon yet" in c.text
+           for t in d.tables for row in t.rows for c in row.cells), \
+    "picture_match missing-icon placeholder not rendered in its table cell"
+sad_cell = next(c for t in d.tables for row in t.rows for c in row.cells
+                 if any(run.text == "sad" for p in c.paragraphs for run in p.runs))
+sad_row_cells = sad_cell._tc.getparent()
+assert sad_row_cells.xpath(".//pic:pic"), \
+    "picture_match found-icon row has no embedded picture"
 print("PASSED")
