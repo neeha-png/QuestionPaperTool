@@ -119,7 +119,13 @@ def _find_soffice():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()
-    sync_custom_icons_from_storage()
+    if IS_PRODUCTION:
+        # Only the real host needs this -- its disk is ephemeral, so it pulls
+        # teacher-uploaded icons back down from Storage after every redeploy. A local
+        # dev server's disk isn't wiped between runs, and pulling real teachers' live
+        # uploads onto a developer's own machine every time they start the server isn't
+        # something local dev should ever do.
+        sync_custom_icons_from_storage()
     yield
 
 

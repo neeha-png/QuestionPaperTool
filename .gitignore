@@ -27,3 +27,9 @@ backend/_test_*.png
 # School logos uploaded through the app at runtime (the pre-migrated templates/ logo
 # stays tracked; these are real-user uploads, not source)
 backend/logos/
+
+# Icons a teacher uploads live through the app (register_icon() always names these
+# user_<term>_<hash>.png) -- real uploads, not source, must never get swept into a
+# commit by a broad `git add`. The hand-curated seed icons (plain names like tent.png)
+# stay tracked as normal.
+backend/icons/user_*.png
