@@ -60,6 +60,15 @@ input:focus, select:focus, textarea:focus {
   outline: 2.5px solid var(--accent);
   outline-offset: 1px;
 }
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { padding-right: 42px; }
+.pw-toggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+  background: none; border: none; border-radius: 6px; cursor: pointer; color: var(--ink-muted); padding: 0;
+}
+.pw-toggle:hover { color: var(--ink); background: var(--border); }
+.pw-toggle:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 1px; }
 select option, select optgroup { color: var(--ink); background: #fff; font-style: normal; }
 textarea { font-family: ui-monospace, monospace; font-size: 13px; min-height: 90px; }
 label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }

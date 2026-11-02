@@ -91,3 +91,32 @@ function renderNavUser(user, { onLoginPage } = {}) {
     if (e.target.tagName === "A") nav.classList.remove("nav-open");
   });
 })();
+
+// Adds a show/hide toggle to every password field on the page -- self-wiring like
+// wireNavToggle() above, since login/signup/new.html's inline signin+signup forms each
+// have their own password inputs and shouldn't each have to remember to wire this.
+const PW_EYE_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const PW_EYE_OFF_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.9 10.9 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+
+(function wirePasswordToggles() {
+  document.querySelectorAll('input[type="password"]').forEach(input => {
+    const wrap = document.createElement("span");
+    wrap.className = "pw-wrap";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pw-toggle";
+    btn.setAttribute("aria-label", "Show password");
+    btn.innerHTML = PW_EYE_ICON;
+    wrap.appendChild(btn);
+
+    btn.addEventListener("click", () => {
+      const nowShowing = input.type === "password";
+      input.type = nowShowing ? "text" : "password";
+      btn.innerHTML = nowShowing ? PW_EYE_OFF_ICON : PW_EYE_ICON;
+      btn.setAttribute("aria-label", nowShowing ? "Hide password" : "Show password");
+    });
+  });
+})();
