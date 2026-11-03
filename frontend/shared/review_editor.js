@@ -128,10 +128,13 @@ function renderMatch(items) {
       <button type="button" class="x-btn" data-action="remove">✕</button>
     </div>`).join("");
   return `<div class="editor-list" data-list>${rows}</div>
-    <button type="button" class="addlink" data-action="add-row">+ Add pair</button>`;
+    <div style="display:flex; gap:16px; align-items:center;">
+      <button type="button" class="addlink" data-action="add-row">+ Add pair</button>
+      <button type="button" class="addlink" data-action="use-pictures">+ Use pictures for side B</button>
+    </div>`;
 }
 
-function wireMatch(bodyEl, items, rerender) {
+function wireMatch(bodyEl, items, rerender, section) {
   if (!items.left) items.left = [];
   if (!items.right) items.right = [];
   bodyEl.querySelectorAll("[data-row]").forEach(row => {
@@ -149,6 +152,16 @@ function wireMatch(bodyEl, items, rerender) {
   });
   const addBtn = bodyEl.querySelector('[data-action="add-row"]');
   if (addBtn) addBtn.addEventListener("click", () => { items.left.push(""); items.right.push(""); rerender(); });
+  // Extraction sometimes misses that side B is actually pictures and transcribes a
+  // description instead (e.g. "sad face") -- this is the teacher's manual fix for that,
+  // same idea as the diagram editor's shape switcher: reclassify the section in place
+  // rather than losing the left-hand words the teacher already reviewed.
+  const toPictureBtn = bodyEl.querySelector('[data-action="use-pictures"]');
+  if (toPictureBtn) toPictureBtn.addEventListener("click", () => {
+    section.kind = "picture_match";
+    section.items = { left: items.left.slice(), terms: items.right.slice() };
+    rerender();
+  });
 }
 
 // --- picture_match: {left: [word, ...], terms: [icon-term, ...]} -- a match-the-following
@@ -169,10 +182,13 @@ function renderPictureMatch(items) {
       <button type="button" class="x-btn" data-action="remove">✕</button>
     </div>`).join("");
   return `<div class="editor-list" data-list>${rows}</div>
-    <button type="button" class="addlink" data-action="add-row">+ Add pair</button>`;
+    <div style="display:flex; gap:16px; align-items:center;">
+      <button type="button" class="addlink" data-action="add-row">+ Add pair</button>
+      <button type="button" class="addlink" data-action="use-text">+ Use plain text for side B</button>
+    </div>`;
 }
 
-function wirePictureMatch(bodyEl, items, rerender) {
+function wirePictureMatch(bodyEl, items, rerender, section) {
   if (!items.left) items.left = [];
   if (!items.terms) items.terms = [];
   bodyEl.querySelectorAll("[data-row]").forEach(row => {
@@ -196,6 +212,12 @@ function wirePictureMatch(bodyEl, items, rerender) {
   });
   const addBtn = bodyEl.querySelector('[data-action="add-row"]');
   if (addBtn) addBtn.addEventListener("click", () => { items.left.push(""); items.terms.push(""); rerender(); });
+  const toTextBtn = bodyEl.querySelector('[data-action="use-text"]');
+  if (toTextBtn) toTextBtn.addEventListener("click", () => {
+    section.kind = "match";
+    section.items = { left: items.left.slice(), right: items.terms.slice() };
+    rerender();
+  });
 }
 
 // --- mcq: [{question, options: [...]}] ---
@@ -547,6 +569,6 @@ function renderSectionCard(card, extraction, idx) {
   }
 
   if (editor) {
-    editor.wire(card.querySelector("[data-kind-body]"), section.items, rerenderThisCard);
+    editor.wire(card.querySelector("[data-kind-body]"), section.items, rerenderThisCard, section);
   }
 }

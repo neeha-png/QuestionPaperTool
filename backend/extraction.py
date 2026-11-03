@@ -188,6 +188,15 @@ Rules, learned from real papers:
     renderer always lays out words on the left and pictures on the right, matching the
     plain "match" kind's A/B columns, so don't try to preserve the source's own
     left-right layout.
+    If side B's items are small drawings/icons rather than printed or handwritten words,
+    this is ALWAYS "picture_match", never "match" — even though you can usually describe
+    what a simple drawing shows in words (e.g. "a sad face", "a drawing of a bell"), do
+    NOT write that description as side B's text. A drawn sad face is not the two words
+    "sad face" — it's a picture needing the search term "sad", exactly like any other
+    picture-naming content in this paper. This is the single most common mistake on this
+    kind: if you catch yourself describing what a drawing looks like anywhere inside a
+    match exercise's "right"/B column, that description is the signal you should have
+    used "picture_match" with a search term instead.
   - "mcq": multiple choice — give as a list of {"question": str, "options": [str, ...]}.
     Strip whatever option labels the source already has, printed or handwritten -- "A)",
     "a.", "(a)", "Option I", "Option 1", "i)", anything -- give the bare option text only;
