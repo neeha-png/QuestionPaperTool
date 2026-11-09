@@ -187,7 +187,11 @@ Rules, learned from real papers:
     regardless of which side the picture actually appears on in the source photo — the
     renderer always lays out words on the left and pictures on the right, matching the
     plain "match" kind's A/B columns, so don't try to preserve the source's own
-    left-right layout.
+    left-right layout. This applies to the "terms" field itself too, not just the choice
+    of kind: even once you've correctly picked "picture_match", "terms" must still be the
+    bare word ("sad"), never a description of the drawing ("sad face") — picking the right
+    kind but then writing a description into "terms" anyway is still the same mistake,
+    just one level deeper.
     If side B's items are small drawings/icons rather than printed or handwritten words,
     this is ALWAYS "picture_match", never "match" — even though you can usually describe
     what a simple drawing shows in words (e.g. "a sad face", "a drawing of a bell"), do
@@ -225,6 +229,16 @@ Rules, learned from real papers:
     so a flagged best-guess term (which at worst shows the teacher a clear "no icon yet,
     upload one" placeholder) is always better than an unflagged, silently-wrong
     description baked into the question.
+    The search term itself must be the bare noun ONLY — "sad", never "sad face"; "bell",
+    never "a bell" or "picture of a bell"; "clown", never "clown (pic)". Do not append
+    descriptive words like "face", "emoji", "picture", "drawing", or "icon" to the term,
+    even though that reads naturally as a description of what's drawn — the icon library
+    is keyed on the bare word alone, so "sad face" and "sad" are two different, unrelated
+    lookups to it, and the extra word is a guaranteed miss. If the source item's own text
+    carries a parenthetical annotation like "(Pic)", "(picture)", or "(image)" — e.g. "Clown
+    (Pic)" — that annotation is an instruction to whoever is typesetting the paper that a
+    picture belongs there, not question content; strip it entirely and use the remaining
+    word as the term ("clown"), the same as stripping a leading number.
   - "picture_fill_blank": a sentence with a hand-drawn picture sitting in the middle of
     it (e.g. "The ___ is on the shelf.", where a drawing of a bell replaces the blank),
     shown once as the example and again right below as a blank for the student to fill
