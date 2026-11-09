@@ -3,6 +3,7 @@ uvicorn[standard]
 python-multipart
 python-docx
 Pillow
-google-genai
+google-genai==2.28.0
 python-dotenv
 psycopg2-binary
+httpx
