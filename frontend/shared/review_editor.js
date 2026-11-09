@@ -116,6 +116,49 @@ function wirePlainList(bodyEl, items, rerender) {
 
 // --- match: {left: [...], right: [...]} ---
 
+// --- shared picture<->text conversion helpers -- used by both the per-section
+// "+ Use pictures" / "+ Use plain text" toggle links below, and the pre-review
+// "Which of these have pictures?" popup in new.html. One source of truth so both
+// paths behave identically. ---
+
+const PICTURE_ANNOTATION_RE = /\s*\((?:pic|picture|image)\)\s*$/i;
+
+function sectionHasPictures(kind) {
+  return kind === "named_picture" || kind === "picture_match";
+}
+
+function sectionPictureEligible(kind) {
+  return ["plain", "plain_with_lines", "match", "named_picture", "picture_match"].includes(kind);
+}
+
+// Converts a plain/plain_with_lines or match section to its picture-bearing kind.
+// Existing text carries over as a starting-guess search term (e.g. "Clown (Pic)" ->
+// "Clown", "sad face" -> "sad face" for the teacher to trim) rather than being lost.
+function convertSectionToPictures(section) {
+  if (section.kind === "plain" || section.kind === "plain_with_lines") {
+    const terms = (section.items || []).map(it =>
+      typeof it === "string" ? it.replace(PICTURE_ANNOTATION_RE, "").trim() : "");
+    section.kind = "named_picture";
+    section.items = terms;
+  } else if (section.kind === "match") {
+    const items = section.items || {};
+    section.kind = "picture_match";
+    section.items = { left: (items.left || []).slice(), terms: (items.right || []).slice() };
+  }
+}
+
+// Reverse: converts a named_picture/picture_match section back to plain text.
+function convertSectionToPlainText(section) {
+  if (section.kind === "named_picture") {
+    section.kind = "plain_with_lines";
+    section.items = (section.items || []).slice();
+  } else if (section.kind === "picture_match") {
+    const items = section.items || {};
+    section.kind = "match";
+    section.items = { left: (items.left || []).slice(), right: (items.terms || []).slice() };
+  }
+}
+
 function renderMatch(items) {
   const left = items.left || [];
   const right = items.right || [];
@@ -158,8 +201,7 @@ function wireMatch(bodyEl, items, rerender, section) {
   // rather than losing the left-hand words the teacher already reviewed.
   const toPictureBtn = bodyEl.querySelector('[data-action="use-pictures"]');
   if (toPictureBtn) toPictureBtn.addEventListener("click", () => {
-    section.kind = "picture_match";
-    section.items = { left: items.left.slice(), terms: items.right.slice() };
+    convertSectionToPictures(section);
     rerender();
   });
 }
@@ -214,8 +256,7 @@ function wirePictureMatch(bodyEl, items, rerender, section) {
   if (addBtn) addBtn.addEventListener("click", () => { items.left.push(""); items.terms.push(""); rerender(); });
   const toTextBtn = bodyEl.querySelector('[data-action="use-text"]');
   if (toTextBtn) toTextBtn.addEventListener("click", () => {
-    section.kind = "match";
-    section.items = { left: items.left.slice(), right: items.terms.slice() };
+    convertSectionToPlainText(section);
     rerender();
   });
 }

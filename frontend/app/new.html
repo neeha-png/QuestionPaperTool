@@ -243,7 +243,7 @@
 
 <script src="/shared/api.js?v=9"></script>
 <script src="/shared/mascot.js?v=8"></script>
-<script src="/shared/review_editor.js?v=12"></script>
+<script src="/shared/review_editor.js?v=13"></script>
 <script src="/shared/preview.js?v=11"></script>
 <script>
 let sessionId = null;
@@ -462,8 +462,54 @@ document.getElementById("btn-upload").addEventListener("click", async () => {
   sessionId = data.session_id;
   extraction = data.extraction;
   status.textContent = "";
-  showReview();
+  showPictureConfirmPopup(extraction, () => showReview());
 });
+
+// Right after extraction, before Review: lets the teacher catch a wrong picture/text
+// guess with one click instead of having to notice and dig for a fix inside Review
+// itself. Uses the exact same convertSectionToPictures/convertSectionToPlainText
+// helpers as the per-section toggle links in review_editor.js, so a correction made
+// here behaves identically to one made later in Review -- just applied earlier.
+function showPictureConfirmPopup(extraction, onContinue) {
+  const eligible = extraction.sections
+    .map((s, idx) => ({ s, idx }))
+    .filter(({ s }) => sectionPictureEligible(s.kind));
+  if (!eligible.length) { onContinue(); return; }
+
+  const rows = eligible.map(({ s, idx }) => `
+    <label style="display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); cursor:pointer;">
+      <input type="checkbox" data-section-idx="${idx}" ${sectionHasPictures(s.kind) ? "checked" : ""} style="width:18px; height:18px; flex-shrink:0;">
+      <span><strong>${escapeAttr(s.roman)}.</strong> ${escapeAttr(s.title)}</span>
+    </label>`).join("");
+
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed; inset:0; background:rgba(23,19,49,0.6); display:flex; align-items:center; justify-content:center; z-index:9999;";
+  overlay.innerHTML = `
+    <div class="card" style="max-width:460px; width:90%; padding:28px;">
+      <h2 style="font-family:'Fraunces',serif; font-size:19px; margin:0 0 6px;">Which of these have pictures?</h2>
+      <p style="margin:0 0 4px; font-size:13px; color:var(--text-muted);">
+        We've already guessed based on what we read — just fix anything that's wrong before you review the rest.
+      </p>
+      <div style="margin:14px 0 18px;">${rows}</div>
+      <div style="display:flex; justify-content:flex-end; gap:12px;">
+        <button type="button" class="btn-primary" data-action="continue">Continue to review</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  overlay.querySelector("input").focus();
+
+  overlay.querySelector('[data-action="continue"]').addEventListener("click", () => {
+    overlay.querySelectorAll("[data-section-idx]").forEach(cb => {
+      const section = extraction.sections[+cb.dataset.sectionIdx];
+      const wantsPictures = cb.checked;
+      const hasPictures = sectionHasPictures(section.kind);
+      if (wantsPictures && !hasPictures) convertSectionToPictures(section);
+      else if (!wantsPictures && hasPictures) convertSectionToPlainText(section);
+    });
+    overlay.remove();
+    onContinue();
+  });
+}
 
 function currentTemplate() {
   const id = parseInt(document.getElementById("template").value, 10);
