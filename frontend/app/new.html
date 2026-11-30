@@ -462,8 +462,16 @@ document.getElementById("btn-upload").addEventListener("click", async () => {
   sessionId = data.session_id;
   extraction = data.extraction;
   status.textContent = "";
-  showPictureConfirmPopup(extraction, () => showReview());
+  showReview();
 });
+
+/* Paused (not deleted) 2026-11-30 -- project is on hold, this feature was never
+   confirmed against a real paper after the deploy issues that day, so it's parked
+   here rather than left half-verified in production. To re-enable: replace the
+   showReview() call above with showPictureConfirmPopup(extraction, () => showReview()),
+   and uncomment the function below. It depends on sectionPictureEligible/
+   sectionHasPictures/convertSectionToPictures/convertSectionToPlainText, which are
+   still active in review_editor.js (the per-section toggle links still use them).
 
 // Right after extraction, before Review: lets the teacher catch a wrong picture/text
 // guess with one click instead of having to notice and dig for a fix inside Review
@@ -510,6 +518,7 @@ function showPictureConfirmPopup(extraction, onContinue) {
     onContinue();
   });
 }
+*/
 
 function currentTemplate() {
   const id = parseInt(document.getElementById("template").value, 10);

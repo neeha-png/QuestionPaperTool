@@ -1,12 +1,77 @@
-# Question Paper Tool
+# PaperCraft
 
-Upload photos of a handwritten exam paper, pick a school template, and get back a
-polished `.docx` — the formatting rules here (header layout, margins, page border,
-right-aligned marks, table styles, diagram generation, icon library) came from manually
-iterating on three real papers; see the project's PLAN.md-equivalent history for why each
-one is the way it is before "simplifying" something that looks odd in isolation.
+**Live site: <https://questionpapertool.onrender.com>**
 
-## Setup
+Upload photos of a handwritten school exam paper, pick (or build) a template matching
+your school's own format, and get back a polished, properly formatted `.docx` — no
+retyping the paper by hand, no fighting Word's page layout yourself.
+
+## What this project is
+
+A multi-tenant web app: a teacher photographs a handwritten question paper, Google's
+Gemini (vision) reads the photos into structured data (sections, question types, marks),
+the teacher reviews and corrects that structure in a purpose-built editor (not raw JSON),
+previews roughly how the printed page will look, and downloads a finished `.docx` built
+to that school's own header/logo/formatting conventions.
+
+Every formatting decision in the generator (header layout, margins, page border,
+right-aligned marks, borderless tables, programmatically-drawn diagrams, an icon library
+for "name the picture" questions) came from manually reproducing real handwritten papers
+by hand first, several times over, before any of it was automated — the goal throughout
+was matching what a teacher actually handed in, not a generic template.
+
+## Why this project
+
+It started as a one-off: formatting a single school's handwritten exam papers into clean
+Word documents by hand. That process (read the photo, retype the questions, lay out the
+header, fix the spacing) was repetitive enough, and the underlying pattern consistent
+enough across papers, that it made sense to automate — first as a local script, then as a
+real multi-teacher, multi-school web tool once more than one person needed it.
+
+## Who it's for
+
+Teachers (or schools) who currently retype or reformat handwritten exam papers by hand,
+and want that turned into a polished document automatically instead — especially where
+the paper follows a consistent, reusable template (a fixed header, a fixed set of section
+styles) that's worth teaching the system once rather than re-doing by hand every time.
+
+## Status
+
+This project is **currently paused** — it's a real, working, deployed app (not a toy demo),
+but development isn't actively continuing for now. The core pipeline (upload → read →
+review → preview → download) works for common question types and common vocabulary. The
+known, unresolved gap: the "name/match a picture" question kinds depend on a fixed,
+hand-curated icon library (`backend/icons/`) covering generic vocabulary (animals,
+emotions, everyday objects, jobs, common food). A paper using more specialized vocabulary
+outside that set (a particular country's geography, a specific subject's technical terms,
+etc.) will come back with "no icon yet" placeholders instead of real pictures for those
+items — see "Known limitations" below for the options that were being weighed for this
+when work paused.
+
+## Want to pick this up?
+
+This is genuinely open to anyone who wants to keep building it, fork it for their own
+school, or just read through a real example of this kind of pipeline. A few pointers if
+you do:
+
+- Read "Known limitations" below first — it's the honest list of what's actually
+  unfinished, not just a formality.
+- `backend/extraction.py`'s system prompt is the single most-iterated file in this
+  project — every rule in it exists because of a real failure seen on a real paper, not
+  speculation. Read the comments before changing the prompt wording; a rule that looks
+  redundant usually isn't.
+- The icon-library gap (above) is the most impactful thing to tackle next. The
+  original design intent (never fully automated) was to source a new icon on demand from
+  a public clipart source when a paper needs a term that isn't in the library yet, rather
+  than continuing to hand-curate batches of icons upfront — worth revisiting that
+  direction before investing in more manual icon cropping.
+- There's a paused (not deleted) feature in `frontend/app/new.html` — a
+  "which of these have pictures?" confirmation popup — commented out with a note on how
+  to re-enable it. It was built and locally verified but never got a real-paper test
+  before work paused.
+- Open an issue or a PR against this repo if you want to contribute changes back.
+
+## Setup (local development)
 
 1. Install dependencies:
    ```
@@ -14,127 +79,103 @@ one is the way it is before "simplifying" something that looks odd in isolation.
    pip install -r requirements.txt
    ```
 
-2. Get a free Gemini API key (needed for the automatic photo-reading step):
-   - Go to <https://aistudio.google.com/apikey> and sign in with a Google account.
-   - Click **Create API key** (choose "Create API key in new project" if asked).
-   - Copy it — the free tier works immediately, no billing or credit card required
-     (rate-limited, but generous enough for a school's normal usage).
+2. Create `backend/.env` with:
+   ```
+   GEMINI_API_KEY=...       # https://aistudio.google.com/apikey -- free tier, no card needed
+   DATABASE_URL=...         # a Supabase Postgres connection string (or any Postgres)
+   SUPABASE_URL=...         # for file storage (generated docs, logos, teacher-uploaded icons)
+   SUPABASE_SERVICE_KEY=... # Supabase service-role key (server-side only, never expose to the browser)
+   ```
+   (`.env` is gitignored — never commit real values. `QP_ENV=production` is set on the
+   real host only, never locally — it controls the `Secure` cookie flag, HSTS, and
+   whether the server pulls teacher-uploaded icons down from Storage on startup.)
 
-3. Save the key in a `.env` file so you don't have to retype it every time:
-   ```
-   cd backend
-   echo GEMINI_API_KEY=AIza... > .env
-   ```
-   (`.env` is gitignored — never commit it.)
-
-4. First time only — set up the database:
-   ```
-   python migrate_v1_to_v2.py
-   ```
-   This creates `backend/questionpaper.db` and seeds it with the Johnson Kids School
-   config and icon library. The placeholder `owner@local` user it creates has no
-   password and can't log in — sign up for a real account instead (see below) and pick
-   Johnson Kids School from the dropdown.
-
-5. Start the server:
+3. Start the server:
    ```
    python -m uvicorn app:app --reload
    ```
-   (Plain `uvicorn app:app --reload` only works if uvicorn's own console script is on
-   your PATH — `python -m uvicorn` always works since it just needs `python`.)
 
-6. Open <http://127.0.0.1:8000> in a browser.
+4. Open <http://127.0.0.1:8000>.
 
-## Auth
+Run `python test_app_auth.py`, `python test_assemble.py`, and `python test_regression_evs.py`
+from `backend/` — the first is the auth/ownership test suite (run after touching
+`app.py`/`auth.py`/`db.py`), the other two cover the document-generation pipeline (run
+after touching `extraction.py`/`assemble.py`/`paper_builder.py`).
 
-A visitor can upload photos and review the extracted paper entirely as a **guest** — no
-account needed for that part. Only generating/downloading the final `.docx` requires
-signing in, at which point the paper becomes owned by whoever generated it (nobody else
-can download it). Real `login.html`/`signup.html` pages exist (Phase 2a) — signup picks
-a school from a dropdown (`GET /api/schools`, public, no join code) or creates a new one
-via "Other — not listed". The raw API, if you need it directly:
+## Architecture
 
-```
-GET  /api/schools       -> [{"id": 1, "school_name": "JOHNSON KIDS SCHOOL"}, ...]
-POST /api/auth/signup   {"mode": "join", "school_id": 1, "email": "...", "password": "..."}
-                     or  {"mode": "create", "school_name": "...", "email": "...", "password": "..."}
-POST /api/auth/login    {"email": "...", "password": "..."}
-POST /api/auth/logout
-GET  /api/auth/me
-```
-
-Run `python test_app_auth.py` from `backend/` to exercise the whole flow (signup, login,
-guest upload, cross-user download isolation) against a throwaway database — this is the
-test suite for the most security-sensitive code in the project, so run it after touching
-anything in `app.py`, `auth.py`, or `db.py`.
+- **Backend**: FastAPI (Python), session-cookie auth, `python-docx` for document
+  generation, `httpx` for outbound calls.
+- **Database**: Postgres, hosted on Supabase. `backend/db.py` has a compatibility shim so
+  the rest of the codebase still uses `sqlite3`-style query patterns.
+- **File storage**: Supabase Storage, for anything generated or uploaded at runtime
+  (documents, logos, teacher-uploaded icons) — Render's own disk is wiped on every
+  redeploy, so Storage is the durable copy. Icons that ship *with the code*
+  (`backend/icons/`) are git-committed instead and need no Storage round-trip.
+  `sync_custom_icons_from_storage()` restores runtime uploads to local disk on startup,
+  but **only in production** (gated on `QP_ENV`) — it used to also run locally and pull
+  real teachers' live uploads onto a developer's own machine, which was a real bug, fixed.
+- **AI extraction**: Google's Gemini, via the `google-genai` SDK (pinned to `2.28.0` after
+  a later release broke a transitive dependency — see git history, "Fix a production
+  crash").
+- **Frontend**: plain HTML/CSS/JS, no framework, no build step. Shared `api.js` /
+  `review_editor.js` / `preview.js`, loaded with manual `?v=N` cache-busting query
+  strings that must be bumped by hand whenever one of those files changes.
+- **Hosting**: Render (free tier) for the web service, auto-deploying from `master` on
+  GitHub — though auto-deploy has gotten silently paused by manual dashboard rollbacks
+  more than once; if a push doesn't seem to be taking effect, check the Render dashboard's
+  Deploys tab directly rather than assuming the code is live.
 
 ## Project layout
 
-- `backend/paper_builder.py` — turns a structured `Paper` object into a `.docx`. This is
-  the generalized, parameterized version of the hand-written `build_paper*.py` scripts.
+- `backend/paper_builder.py` — turns a structured `Paper` object into the final `.docx`.
 - `backend/diagrams.py` — programmatic diagram generation (radial word-web, hierarchical
-  tree) plus the incremental icon library (`backend/icons/manifest.json` maps a term to
-  an icon file; `register_icon()` adds a new one).
-- `backend/extraction.py` — calls the Gemini API (vision) to read the uploaded photos
-  into structured JSON.
-- `backend/assemble.py` — converts that JSON into a `Paper`, generating diagrams and
-  resolving icon lookups along the way; reports any "named picture" terms that aren't in
-  the icon library yet instead of guessing.
-- `backend/db.py` — the SQLite persistence layer (schools, users, model papers, papers,
-  icons, sessions). Plain `sqlite3`, no ORM; one connection per request, WAL mode.
+  tree) plus the icon library (`backend/icons/manifest.json` maps a term to a filename).
+- `backend/extraction.py` — the Gemini vision prompt; turns uploaded photos into
+  structured JSON (sections, question kinds, marks).
+- `backend/assemble.py` — converts that JSON into a `Paper`, resolving icon lookups and
+  generating diagrams; reports any term that isn't in the icon library instead of
+  guessing or silently dropping content.
+- `backend/db.py` — Postgres persistence (schools, users, model papers, papers, sessions).
+- `backend/storage.py` — thin Supabase Storage REST client.
 - `backend/auth.py` — password hashing (stdlib `scrypt`) and session-cookie helpers.
-- `backend/migrate_v1_to_v2.py` — one-time script that seeds the database from the old
-  `templates/*.json` + `icons/manifest.json` files. Run once after a fresh clone.
-- `backend/app.py` — the FastAPI server tying it together (upload → review → generate →
-  download) plus `/api/auth/*`, `/api/papers`, `/api/icons/lookup`, `/api/schools/{id}/logo`.
-  Guests can upload/review; generating and downloading require a real account (see "Auth"
-  below).
-- `frontend/index.html` — the public landing page (marketing copy + "Start a new paper").
-  Not part of the upload flow itself.
-- `frontend/app/new.html` — the actual 4-step flow: Upload → Review & Edit → Preview →
-  Download, all on one page (plain JS, no router). Review uses a real structured,
-  per-question-kind editor (`frontend/shared/review_editor.js`) — not raw JSON — with a
-  collapsed "Edit raw JSON" escape hatch per section for anything the structured forms
-  don't cover, plus a "School logo" card that reads/writes `schools.logo_path`. Preview
-  (`frontend/shared/preview.js`) is a read-only HTML approximation of the printed
-  document — not pixel-perfect, just enough to sanity-check before spending a Gemini call
-  on Generate. Download offers both .docx (always works) and PDF (needs LibreOffice on
-  the server — see "Known limitations").
-- `frontend/login.html` / `frontend/signup.html` — real auth pages.
+- `backend/rate_limit.py` — a daily cap (10/day) on Gemini-backed calls per user (or per
+  IP for guests) — the real financial-exposure control, since every upload is a metered
+  API call and guests don't need an account to trigger one.
+- `backend/app.py` — the FastAPI server tying it together.
+- `frontend/index.html` — the public landing page.
+- `frontend/app/new.html` — the real flow: Upload → Review & Edit → Preview → Download,
+  one page, plain JS, no router. Review uses a structured, per-question-kind editor
+  (`frontend/shared/review_editor.js`), not raw JSON.
 - `frontend/app/papers.html` — the signed-in "My Papers" list.
-- `frontend/shared/` — `style.css` (the warm/friendly design system), `api.js` (fetch
-  helpers + shared nav), `review_editor.js` (the structured review editor, plain JS, no
-  framework — each section re-renders itself on add/remove; text edits mutate the
-  underlying data directly so inputs never lose focus mid-keystroke), `preview.js` (the
-  read-only Preview-step renderer).
-- `templates/johnson_kids_school.json` — the original school config, now only read once
-  by `migrate_v1_to_v2.py`; the live source of truth is the database afterward.
+- `frontend/app/account.html` — school settings, model-paper management.
+- `frontend/shared/` — `style.css` (the design system), `api.js` (fetch helpers + shared
+  nav, including a self-wiring password show/hide toggle), `review_editor.js`,
+  `preview.js`.
 
 ## Growing the icon library
 
-When a paper needs a "name this picture" icon that isn't in the library yet, the app
-leaves a labeled blank placeholder instead of guessing. To add the real icon:
-1. Find a black-and-white (or convertible) public-domain image — Openclipart.org worked
-   well and has no licensing ambiguity.
+When a paper needs a "name/match this picture" icon that isn't in the library yet, the
+app leaves a labeled placeholder instead of guessing. A signed-in teacher can upload one
+directly from the Review screen (click the icon placeholder). To seed one manually
+instead:
+1. Find or crop a black-and-white (or convertible) image — public-domain clipart sources
+   work well and avoid licensing ambiguity.
 2. Save it into `backend/icons/<term>.png`.
-3. Run `python -c "from diagrams import register_icon; register_icon('<term>', '<term>.png')"`
-   from `backend/`.
+3. Add `"<term>": "<term>.png"` to `backend/icons/manifest.json` (lowercase key).
 
 ## Known limitations
 
-- Local only — no deployment/hosting set up yet.
+- **Icon library coverage** (see "Status" above) — this is the real, current gap, not a
+  minor polish item.
 - A school created via `POST /api/auth/signup` (mode="create") has no logo until a
-  teacher adds one via the "School logo" card in Review & Edit (`frontend/app/new.html`)
-  — generating a document before that will fail. The pre-migrated Johnson Kids School
-  already has a real logo, so it works out of the box.
-- Diagrams only render automatically if they're a radial (exactly 4 branches) or tree
-  shape; anything more irregular needs a cropped photo instead (flagged, not guessed).
-- PDF download requires LibreOffice (`soffice`) installed and on PATH on whatever
-  machine runs the server — not bundled with this repo, and not installed on this dev
-  machine as of this writing. Without it, the "Download as PDF" button fails with a
-  clear in-app error and `.docx` still works normally. Chosen over a Word/COM-based
-  converter specifically because it's the only option portable to a real (likely Linux)
-  cloud host later — see the plan's hosting notes.
-- No server-side rate limiting / daily-quota enforcement yet (plan task #5) — fine for
-  local/trusted use, but a real gap before any public hosting, since every generate call
-  is a metered Gemini API request.
+  teacher adds one via the "School logo" card in Review.
+- Diagrams only render automatically for a radial (exactly 4 branches) or tree shape;
+  anything more irregular needs a cropped photo inserted instead (flagged, not guessed).
+- PDF download requires LibreOffice (`soffice`) installed and on `PATH` on whatever
+  machine runs the server — not bundled with this repo.
+- The Gemini extraction prompt is inherently non-deterministic — the same paper can
+  classify differently across repeated uploads. The structured Review editor's
+  per-section "+ Use pictures for side B" / "+ Use plain text for side B" toggles exist
+  specifically as a deterministic manual correction for when the AI's classification is
+  wrong, rather than depending on prompt-tuning alone to eventually get it right.
