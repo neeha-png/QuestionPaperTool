@@ -1,0 +1,44 @@
+<svg width="680" height="380" viewBox="0 0 680 380" xmlns="http://www.w3.org/2000/svg" role="img" font-family="Helvetica, Arial, sans-serif">
+<title>PaperCraft internal backend architecture</title>
+<desc>Inside the FastAPI backend, requests pass through a routes layer, a pipeline layer, and a data layer, which call out to Gemini and Supabase respectively.</desc>
+<rect width="680" height="380" fill="#ffffff"/>
+<defs>
+<marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+
+<rect x="270" y="14" width="140" height="40" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.75"/>
+<text x="340" y="39" text-anchor="middle" font-size="14" font-weight="600" fill="#2C2C2A">Browser</text>
+
+<line x1="340" y1="54" x2="340" y2="88" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow2)"/>
+
+<rect x="70" y="90" width="540" height="180" rx="20" fill="#FBFAF6" stroke="#5F5E5A" stroke-width="0.75"/>
+<text x="92" y="117" font-size="14" font-weight="600" fill="#2C2C2A">FastAPI backend</text>
+
+<rect x="100" y="140" width="150" height="110" rx="12" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.75"/>
+<text x="175" y="169" text-anchor="middle" font-size="14" font-weight="600" fill="#04342C">Routes</text>
+<text x="175" y="188" text-anchor="middle" font-size="12" fill="#085041">app.py</text>
+<text x="175" y="204" text-anchor="middle" font-size="12" fill="#085041">auth, rate limit</text>
+
+<rect x="265" y="140" width="150" height="110" rx="12" fill="#FAECE7" stroke="#993C1D" stroke-width="0.75"/>
+<text x="340" y="169" text-anchor="middle" font-size="14" font-weight="600" fill="#4A1B0C">Pipeline</text>
+<text x="340" y="188" text-anchor="middle" font-size="12" fill="#712B13">extraction, assemble,</text>
+<text x="340" y="204" text-anchor="middle" font-size="12" fill="#712B13">paper_builder</text>
+
+<rect x="430" y="140" width="150" height="110" rx="12" fill="#FBEAF0" stroke="#993556" stroke-width="0.75"/>
+<text x="505" y="169" text-anchor="middle" font-size="14" font-weight="600" fill="#4B1528">Data</text>
+<text x="505" y="188" text-anchor="middle" font-size="12" fill="#72243E">db.py</text>
+<text x="505" y="204" text-anchor="middle" font-size="12" fill="#72243E">storage.py</text>
+
+<line x1="340" y1="250" x2="340" y2="284" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow2)"/>
+<line x1="505" y1="250" x2="505" y2="284" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow2)"/>
+
+<rect x="260" y="286" width="160" height="50" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.75"/>
+<text x="340" y="307" text-anchor="middle" font-size="14" font-weight="600" fill="#4A1B0C">Gemini</text>
+<text x="340" y="325" text-anchor="middle" font-size="12" fill="#712B13">Vision API</text>
+
+<rect x="425" y="286" width="160" height="50" rx="8" fill="#FBEAF0" stroke="#993556" stroke-width="0.75"/>
+<text x="505" y="307" text-anchor="middle" font-size="14" font-weight="600" fill="#4B1528">Supabase</text>
+<text x="505" y="325" text-anchor="middle" font-size="12" fill="#72243E">Postgres + Storage</text>
+</svg>

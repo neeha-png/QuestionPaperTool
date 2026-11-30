@@ -104,6 +104,10 @@ after touching `extraction.py`/`assemble.py`/`paper_builder.py`).
 
 ## Architecture
 
+![High-level design](docs/hld.svg)
+
+![Internal backend architecture](docs/architecture.svg)
+
 - **Backend**: FastAPI (Python), session-cookie auth, `python-docx` for document
   generation, `httpx` for outbound calls.
 - **Database**: Postgres, hosted on Supabase. `backend/db.py` has a compatibility shim so
